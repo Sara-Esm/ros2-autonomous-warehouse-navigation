@@ -9,9 +9,14 @@ Generated from git on the development machine; `main` is at `01ce6a5` (v1.0.1). 
 - **CI runs only for pull requests whose base is `main`** (`.github/workflows/warehouse-humble.yml`: `pull_request` to
   `main`, plus manual `workflow_dispatch`). So each PR gets its checks when it is retargeted to `main`.
 - **Required checks per PR:** `warehouse-tests` and `gazebo-smoke`, both green on the PR's latest head commit.
-  `main` currently requires **no** status checks (branch protection reports `required_status_checks` enforcement
-  off), so GitHub would allow merging with failing or pending checks. Recommended before starting: in
-  Settings → Branches, require `warehouse-tests` and `gazebo-smoke` for `main`.
+  These are **enforced** by repository ruleset 28102382 on `main` (`GET /repos/…/rules/branches/main`).
+  - **Required status checks:** `warehouse-tests` and `gazebo-smoke` from GitHub Actions, with "require branches
+    to be up to date" off. That suits a stacked merge.
+  - **Other rules:** pull request required; branch deletion and force-push blocked.
+  - The classic branch-protection API reports no required checks, because the rules live in the ruleset. An
+    earlier version of this plan was wrong about this.
+  - The ruleset allows merge, squash and rebase. Use **merge commits** only (optionally restrict the ruleset to
+    "merge").
 - **Retarget after each merge:** open the next PR, click *Edit* next to its title, and change the base to `main`.
   Its diff then shrinks to that phase's own commits and CI starts. (GitHub retargets automatically only when the
   merged branch is deleted; branches are not deleted without approval.)

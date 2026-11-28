@@ -194,7 +194,9 @@ with fresh evidence.
   into `main`. Phase 6 added `ros-humble-vision-msgs` to both jobs.
 - **Timing headroom:** the local suite takes about 6.6 min. On GitHub the pre-Phase 6 test step took 186 s
   against a 30 min job limit, and the Gazebo mission 524 s against 50 min.
-- `main` currently enforces no required status checks.
+- `main` is protected by a repository ruleset that requires `warehouse-tests` and `gazebo-smoke` (up-to-date
+  branches not required), a pull request, and blocks deletion and force-push. (Corrected: the first version of this
+  report checked only the classic protection API, which shows none of this.)
 - The integration sequence, base branches, expected commits and retargeting are in
   `docs/release/INTEGRATION_PLAN.md`. Nothing has been merged.
 
