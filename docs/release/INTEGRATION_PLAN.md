@@ -37,7 +37,7 @@ Generated from git on the development machine; `main` is at `01ce6a5` (v1.0.1). 
 | 6 | `feat/headless-operation` | `feat/perception-performance` | #5 merged | `6730dc7` | 1 | [open](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/compare/feat/perception-performance...feat/headless-operation?expand=1) |
 | 7 | `feat/motion-control` | `feat/headless-operation` | #6 merged | `fe93537` | 1 | [open](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/compare/feat/headless-operation...feat/motion-control?expand=1) |
 | 8 | `feat/mission-verification` | `feat/motion-control` | #7 merged | `4cba097` | 1 | [open](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/compare/feat/motion-control...feat/mission-verification?expand=1) |
-| 9 | `feat/integrated-validation` | `feat/mission-verification` | #8 merged | branch tip (Phase 7 commits; `git log origin/feat/mission-verification..origin/feat/integrated-validation`) | 3 | [open](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/compare/feat/mission-verification...feat/integrated-validation?expand=1) |
+| 9 | `feat/integrated-validation` | `feat/mission-verification` | #8 merged | branch tip | see below | [open](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/compare/feat/mission-verification...feat/integrated-validation?expand=1) |
 
 ## Expected commits per PR
 
@@ -80,12 +80,12 @@ Generated from git on the development machine; `main` is at `01ce6a5` (v1.0.1). 
 
 ### `feat/integrated-validation`: Phase 7: integrated validation and v1.1 release preparation
 
-- `dfae774` docs: integrated validation, portfolio README and v1.1 release preparation (Phase 7)
-- `79466a2` docs: final v1.1 clearance, stop-offset, host-load and safety-bound wording
-- the commit that updates this plan to list these three commits
-
-All three are documentation and evidence only, with no code or parameter changes. `dfae774` is the original
-integrated-validation checkpoint.
+Every commit on this branch after `4cba097` is **documentation and evidence only**: no file under `src/`,
+`scripts/` or `.github/` changes. To verify, run
+`git diff --stat origin/feat/mission-verification origin/feat/integrated-validation -- src scripts .github`;
+the output must be empty. `dfae774` is the original integrated-validation checkpoint, and later commits
+correct its documentation. To list the commits:
+`git log --oneline origin/feat/mission-verification..origin/feat/integrated-validation`.
 
 ## After the last merge
 
