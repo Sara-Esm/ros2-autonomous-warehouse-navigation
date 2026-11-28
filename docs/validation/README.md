@@ -189,6 +189,9 @@ everything else are unchanged. On the bench, the marker was detected in every fr
 44 poses within ±0.12 m and ±11.5° of the goal. A wider sweep of 300 poses within ±0.25 m found no wrong IDs.
 Detection failed only when the robot was at least 0.125 m closer to the marker than intended, combined with
 lateral and heading offsets. All 25 real stops so far have been short of the goal, never closer to the marker.
+*(Historical, Phase 4. Later observations: Phase 5 controlled sessions stopped up to **+0.025 m** past the goal,
+and the Phase 7 missions up to **+0.053 m**. These are still outside the tested +0.125 m near-side failure region.
+See the Phase 4b report §6 and the Phase 7 report §5.)*
 
 | Measure | Phase 3 | Phase 4 |
 |---|---|---|

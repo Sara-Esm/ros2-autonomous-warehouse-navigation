@@ -61,8 +61,13 @@ Signs: robot off plan "+" = toward the obstacle. Stop offset "+" = past the goal
 - **Headless:** CPU 81–86% busy, load average 12–15.
 - **Graphical:** CPU 92–96% busy, load average 27–32. Gazebo's client (about 180%) and RViz (about 105%) take
   CPU from gzserver, which lowers RTF and the camera rate.
-- **H3** ran slower than H1 and H2: its Nav2 container used about 100% of a core against about 70%, with no
-  other host difference. That is run-to-run variation; the cause is unknown.
+- **H3 ran at a lower RTF, unexplained:** 0.774, against 0.880–0.881 for H1 and H2 in the same mode. Its Nav2
+  container used about 100% of a core against about 70%, and the mission node 47% against 34%. No other host
+  difference was found, so the **cause is unknown**. H3 completed normally (5/5, exit 0, position error max
+  0.127 m).
+- **Background load from the development session:** the Claude process (my session) ran throughout the
+  campaign. It used about **8–14% of one CPU core** in every mission, headless and graphical. It is part of every
+  run's host load, not a difference between runs.
 
 ## 3. Ranges by mode
 
@@ -139,25 +144,37 @@ station wall behind the robot.
 **Angular-acceleration peaks.** The maxima (LS ±0.1 s) were 12.5–18.1 rad/s², and remain method-dependent
 (Phase 6 §7). No peak claim is made. The p95 (1.51–1.77 rad/s²) stays below the baselines' 2.16–2.38 rad/s².
 
-**Footprint clearance at the south pinch:**
+**Footprint clearance at the south pinch** (distinct observations, each counted once; H1 is the Phase 6
+validation mission):
 
-- Phase 7 measured 0.25, 0.29 and 0.25 m (headless) and 0.32, 0.25 and 0.25 m (graphical).
-- Across Phases 5–7, with the same configuration, the values were 0.21 (Phase 5), 0.25 (H1), then the above;
-  the baselines were 0.25, 0.26 and 0.27 m.
-- Global-plan clearance at the pinch varied from 0.32 to 0.43 m. The robot tracked the plan within ±1.7 cm in
-  every Phase 7 run.
-- The Phase 5 value of 0.21 m was the lowest observed. The size of any systematic regression stays unresolved
-  next to this run-to-run variation, and the original clearance criterion is not shown to be met.
+| Observation | Configuration | Footprint clearance (window minimum) |
+|---|---|---|
+| Baselines B1, B2, B3 (full missions) | forward-point 0.1 m, yaw tolerance 0.15 | 0.26, 0.27, 0.25 m |
+| Phase 5 validation (full mission) | 0.325 m, 0.07 | **0.21 m** |
+| Phase 5 matched south-route session | 0.325 m, 0.07 | **0.21 m** |
+| Final integrated missions H1, H2, H3, G1, G2, G3 | 0.325 m, 0.07 | 0.25, 0.29, 0.25, 0.32, 0.25, 0.25 m |
+
+- **All six final integrated missions** achieved **0.25–0.32 m**. Two earlier observations with the same
+  configuration reached 0.21 m.
+- **The lower tail extends below the baseline range** (0.25–0.27 m). The sample size does not establish a
+  consistent clearance reduction, nor a population-level increase in variance.
+- **The controller's share** is measurable separately: obstacle-directed tracking deviation rises monotonically
+  with forward-point distance (Phase 5 report §3.2, §5).
+- **Plan placement** varies as much: global-plan clearance at the pinch was 0.32–0.43 m, and the robot tracked
+  the plan within ±1.7 cm in every Phase 7 run.
+- The original clearance criterion is not shown to be met.
 
 **Collisions:** none observed in any mission.
 
 - The minimum robot-centre clearance to the true geometry was 0.32 m (all legs, all runs), always at the south
   pinch.
-- The collision outline extends at most 0.135 m from the centre (rear corners at −0.102 m, ±0.089 m), so the
-  footprint clearance is at least 0.32 − 0.135 = 0.185 m everywhere. The measured footprint clearance at the
-  pinch was 0.25 m or more.
-- Raster quantization is ±0.025 m. This is a geometric bound from recorded truth poses, not a safety
-  certification.
+- The **modelled collision outline** (base box and wheels from the robot's SDF, **excluding the LiDAR housing
+  overhang**) extends at most 0.135 m from the centre (rear corners at −0.102 m, ±0.089 m). For that outline,
+  clearance is at least 0.32 − 0.135 = 0.185 m everywhere, and the measured value at the pinch was 0.25 m or
+  more.
+- These figures are computed from recorded truth poses and a 5 cm raster of the geometry (±0.025 m
+  quantization). The quantization is a measurement uncertainty, **not a comprehensive safety bound**, and
+  nothing here is a safety certification.
 
 **Stops past the goal:** in 5 of 6 runs, at least one station stop was past the goal, by up to +0.053 m (G1). That
 is still well short of the +0.125 m near-side detection failure region (Phase 4 §5.1). Every station was verified
@@ -189,7 +206,7 @@ with fresh evidence.
 | Station verification with fresh perception evidence | **Met:** 30/30 visits; evidence captured after settling, 44–395 ms old |
 | Explicit stationary-state completion | **Met:** every station settled; final check passed in 6/6 |
 | No overlapping or orphaned navigation goals in tested scenarios | **Met:** 0 in all runs and in the failure-path tests |
-| No collisions in the tested missions | **Met:** footprint clearance ≥ 0.185 m by geometric bound, ≥ 0.25 m measured at the pinch |
+| No collisions in the tested missions | **Met:** for the modelled collision outline (excluding the LiDAR overhang), clearance ≥ 0.185 m by geometric bound and ≥ 0.25 m measured at the pinch; not a safety bound |
 | Positioning within 0.15 m | **Met:** max 0.127 m |
 | Transparent reporting of clearance, timing and shutdown limitations | **Met:** §5 and the Phase 5–6 reports |
 | Passing automated tests | **Met:** 105 passed, 0 failed, 3 skipped by design |

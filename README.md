@@ -180,11 +180,14 @@ scripts/run_mission_trial.sh 13          # writes audit_logs/*_trial13.*
    these conditions, not a reliability rate. There was no hardware, no other worlds and no other start poses.
 2. **No independent safety layer.** Stationarity and stops are judged from the same odometry the controller
    uses. Nothing here is safety-certified.
-3. **Clearance.** The tightest point is a pinch on the Inventory→Dispatch leg. Footprint clearance there was
-   0.25–0.32 m in the v1.1 missions, 0.21 m in one Phase 5 run, and 0.25–0.27 m in the pre-Phase 5 baselines.
-   Part of the variation comes from where the global plan is placed. A regression from the Phase 5 controller
-   change is measurable in tracking deviation, but its total size is unresolved. The original clearance
-   criterion is not shown to be met.
+3. **Clearance.** The tightest point is a pinch on the Inventory→Dispatch leg.
+   - **Measured footprint clearance there** (modelled collision outline, without the LiDAR overhang): 0.25–0.32 m
+     in all six final missions, against 0.25–0.27 m in the three earlier baselines.
+   - **Lower tail:** two earlier observations with the v1.1 controller reached 0.21 m, below that baseline range.
+     Six missions do not establish a consistent reduction or a wider spread.
+   - **Causes:** the controller's obstacle-directed tracking deviation rises with its alignment distance, and
+     global-plan placement varies as much.
+   - **Criterion:** the original clearance criterion is not shown to be met.
 4. **Departure delay.** At one departure that needs a ~180° turn (Loading Zone), DWB sometimes hesitates. Its
    costs for turning and standing still differ by about 0.4%. This was seen in 4 of 7 runs with the v1.1
    controller (2–9 s; once ended by Nav2's progress checker), never in 3 earlier baselines, and the mission

@@ -57,10 +57,15 @@ release has not been validated on hardware and is not safety-certified.
 
 See the README (Limitations) and the Phase 5–7 reports:
 
-- Clearance at the south pinch varies run to run (footprint 0.21–0.32 m across Phases 5–7). A
-  controller-related reduction is measurable, but its total size is unresolved, and the original clearance
-  criterion is not shown to be met.
-- An occasional DWB departure delay at the Loading Zone (2–9 s; cause not established).
+- **Clearance at the south pinch:**
+  - All six final missions measured 0.25–0.32 m footprint clearance; two earlier observations with the same
+    controller reached 0.21 m, against a 0.25–0.27 m baseline.
+  - The controller's obstacle-directed tracking deviation rises with its alignment distance.
+  - Six missions do not establish a consistent reduction, and the original clearance criterion is not shown to be
+    met.
+- An occasional DWB departure delay at the Loading Zone: 2–9 s in 4 of 7 runs with the v1.1 controller, from a
+  near-flat cost landscape (recorded DWB evidence). The cause is not established. Future work: Nav2's
+  `RotationShimController`.
 - No execution-time unknown-space awareness in the controller.
 - Software rendering limits RTF and camera rate on the development host.
 - Nav2's composed container is force-killed at shutdown (upstream).
