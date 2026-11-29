@@ -150,6 +150,31 @@ RTF. Raising the RTF therefore lengthens the controller's update interval in **s
 time, so a faster simulation means coarser control per simulated second. At RTF ≥ about 0.94 the sim-time
 rate would fall below the configured 10 Hz.
 
+*Note added 2026-11-28 (Phase 7, from existing bags; `phase7_integrated_validation/data/controller_intervals.txt`).*
+The rates in the table above are **mission-window averages**: messages divided by the whole mission, including the
+time between legs when the controller does not publish. They understate the in-navigation rate. The three
+quantities are:
+
+- **Configured:** 10 Hz, paced on wall time.
+- **Mission-window average:** the table above, about 9.4 Hz wall.
+- **Measured within legs:** `/local_plan` header stamps inside each navigation leg. For this mission the mean
+  interval is **87.3 ms sim at in-leg RTF 0.869**, which is 100 ms × RTF: the configured 10 Hz wall rate. In every
+  other measured mission, measured and calculated intervals agree within 1 ms.
+
+Statements above are therefore corrected or qualified:
+
+- **"79 ms in Phase 3, 81 ms in Phase 4, 93 ms in Phase 4b"** are mission-window figures. Measured within legs:
+  75.9 ms (Phase 4) and 87.3 ms (Phase 4b). Phase 3 was not re-measured.
+- **"At RTF ≥ about 0.94 the sim-time rate would fall below the configured 10 Hz"** was extrapolated from the
+  mission-window average. It was never a measured boundary, nor a success threshold. With the measured 10 Hz wall
+  rate inside legs, the sim-time rate is 10 Hz / RTF. That stays above 10 Hz for every RTF below 1.0. Missions
+  completed at measured within-leg intervals of 66.7–88.0 ms sim; behaviour outside that range is not
+  characterised.
+- The smoother's effective-acceleration factor below (about 0.95 / RTF) uses the same mission-window average. The
+  smoother's within-leg rate was not measured, so that factor is an estimate.
+
+The original text is kept above for the record.
+
 **Global costmap publication interval (1.5 → 1.8 s sim).** The update loop iterates once per wall second;
 publication waits until 1 s of **sim** time has passed. With RTF < 1, one iteration covers less than 1 s sim,
 so the costmap is published every second iteration: **2.00 s wall** in all three missions. In sim time that is
@@ -219,11 +244,13 @@ fields and the declared arguments structurally. It passes on the real file and f
 Headless teardown logs one `process has died` line, the ArUco detector exiting with code 1 on SIGINT. The
 `gazebo` (exit 255) and `rviz2` (−6/−11) shutdown errors of the graphical runs do not occur because those
 processes are not started. The detector's exit code on SIGINT is a pre-existing minor issue.
+*(Fixed in Phase 6: the detector now exits cleanly on SIGINT, `ExternalShutdownException`.)*
 
 ## 8. Tests
 
 `colcon test` for the warehouse packages: **85 tests: 82 passed, 0 failed, 3 skipped**. The three skips are
 the copyright tests, skipped by design. Phase 4 had 81 tests; `test_headless_launch.py` adds 4.
+*(Development host, full Humble install. In CI the installed-package guard(s) present at this phase also skip; see the Phase 7 report §6.)*
 
 ## Limitations
 

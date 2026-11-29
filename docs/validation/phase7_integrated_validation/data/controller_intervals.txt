@@ -1,0 +1,52 @@
+# Controller timing from existing recordings (no new simulation). Generated 2026-11-28 by scripts/leg_intervals.py.
+# Per mission: /local_plan header-stamp intervals inside the five navigate_to_pose legs (goal accepted -> succeeded),
+# and the in-leg RTF (sim/wall over /clock samples inside each leg). Header stamps are quantised (34 ms sim), so
+# individual intervals take values 34/68/102/136... ms; the per-mission MEAN is the measured interval.
+# Configured: controller_frequency 10.0 Hz (wall-paced), so the expected sim interval is 100 ms x RTF.
+
+== Phase 4 mission (diagnostics_phase4/run)
+stamp quantum 34 ms sim | in-leg RTF 0.752-0.765 (mean 0.758) -> 100 ms x RTF = 75.8 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 4196 | median 68.0 ms | p5 34.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 75.9
+
+== Phase 4b headless (diagnostics_phase4b/run)
+stamp quantum 34 ms sim | in-leg RTF 0.856-0.892 (mean 0.869) -> 100 ms x RTF = 86.9 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3648 | median 102.0 ms | p5 68.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 87.3
+
+== Phase 5 baseline B2 (fpd 0.1) (diagnostics_phase5/baseline_run2)
+stamp quantum 34 ms sim | in-leg RTF 0.832-0.892 (mean 0.861) -> 100 ms x RTF = 86.1 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3698 | median 102.0 ms | p5 68.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 86.4
+
+== Phase 5 baseline B3 (fpd 0.1) (diagnostics_phase5/baseline_run3)
+stamp quantum 34 ms sim | in-leg RTF 0.856-0.890 (mean 0.869) -> 100 ms x RTF = 86.9 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3647 | median 102.0 ms | p5 68.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 87.3
+
+== Phase 5 validation (final controller) (diagnostics_phase5/validation)
+stamp quantum 34 ms sim | in-leg RTF 0.841-0.893 (mean 0.870) -> 100 ms x RTF = 87.0 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3584 | median 102.0 ms | p5 68.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 87.4
+
+== Phase 6 validation = Phase 7 H1 (diagnostics_phase6/validation)
+stamp quantum 34 ms sim | in-leg RTF 0.859-0.890 (mean 0.876) -> 100 ms x RTF = 87.6 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3643 | median 102.0 ms | p5 68.0 | p95 102.0 | max 272.0 | >150 ms: 1 | mean 88.0
+
+== Phase 7 H2 (diagnostics_phase7/H2)
+stamp quantum 34 ms sim | in-leg RTF 0.857-0.899 (mean 0.876) -> 100 ms x RTF = 87.6 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 3654 | median 102.0 ms | p5 68.0 | p95 102.0 | max 204.0 | >150 ms: 4 | mean 87.8
+
+== Phase 7 H3 (diagnostics_phase7/H3)
+stamp quantum 34 ms sim | in-leg RTF 0.751-0.787 (mean 0.767) -> 100 ms x RTF = 76.7 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 4084 | median 68.0 ms | p5 34.0 | p95 102.0 | max 136.0 | >150 ms: 0 | mean 77.1
+
+== Phase 7 G1 (diagnostics_phase7/G1)
+stamp quantum 34 ms sim | in-leg RTF 0.704-0.775 (mean 0.746) -> 100 ms x RTF = 74.6 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 4236 | median 68.0 ms | p5 34.0 | p95 102.0 | max 170.0 | >150 ms: 1 | mean 75.0
+
+== Phase 7 G2 (diagnostics_phase7/G2)
+stamp quantum 34 ms sim | in-leg RTF 0.623-0.676 (mean 0.659) -> 100 ms x RTF = 65.9 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 4739 | median 68.0 ms | p5 34.0 | p95 102.0 | max 238.0 | >150 ms: 12 | mean 66.7
+
+== Phase 7 G3 (diagnostics_phase7/G3)
+stamp quantum 34 ms sim | in-leg RTF 0.663-0.694 (mean 0.674) -> 100 ms x RTF = 67.4 ms
+legs 5 (results [4, 4, 4, 4, 4]) | intervals 4634 | median 68.0 ms | p5 34.0 | p95 102.0 | max 170.0 | >150 ms: 3 | mean 68.3
+
+# Phase 5 baseline run 1 has no bag under diagnostics_phase5/, so it is not in this set. CI runs record no bag:
+# CI controller intervals are calculated (100 ms x RTF), not measured.

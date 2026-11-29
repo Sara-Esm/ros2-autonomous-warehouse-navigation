@@ -236,7 +236,7 @@ that affects clearance.
 
 ## 8. Tests
 
-`colcon test`: **108 tests: 105 passed, 0 failed, 3 skipped** (`test_copyright` ×3, by design). Phase 5 had 88.
+`colcon test`: **108 tests: 105 passed, 0 failed, 3 skipped** (`test_copyright` ×3, by design). *(Development host, full Humble install. In CI the installed-package guard(s) present at this phase also skip; see the Phase 7 report §6.)* Phase 5 had 88.
 
 `test_mission_verification.py` adds 20, covering:
 

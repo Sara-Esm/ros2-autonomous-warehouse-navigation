@@ -66,7 +66,7 @@ What it changed, against the three-mission baseline range:
 | Executed on static-unknown / live-unknown cells | 7.69 – 9.28 / 3.38 – 3.61 m | 6.19 / 3.26 m |
 | Distance / navigation time | 62.99 – 63.25 m / 319 – 320 s sim | 62.72 m / 314 s sim |
 | Mission duration / RTF | 412 – 418 s / 0.863 – 0.875 | 408 s / 0.873 |
-| Controller / smoother rate | 10.71 – 10.85 / 21.64 – 21.93 Hz sim | 10.73 / 21.70 Hz sim (same RTF, so same effective control interval) |
+| Controller / smoother rate (mission-window average; see §2 note) | 10.71 – 10.85 / 21.64 – 21.93 Hz sim | 10.73 / 21.70 Hz sim (same RTF, so same effective control interval) |
 | Camera / verification after arrival | 6.78 – 6.84 Hz sim / mean 0.09 – 0.17 s | 6.89 Hz / 0.11 s |
 | Timeouts, halt errors, orphans, overlap, recoveries, planning failures | 0 in all | 0 |
 | Stop offset toward the marker (dx; envelope fails at ≥ +0.125 m) | ≤ −0.005 m | −0.114 … −0.005 m |
@@ -86,6 +86,11 @@ quantities were measured, and none are claimed.
   0.5 m within 10 s.
 - **Velocity smoother:** Nav2 defaults, open loop.
 - **Loop timing:** wall-paced; about 10.7 Hz sim at RTF 0.87.
+  *Note added 2026-11-28 (Phase 7):* that figure is the mission-window average. Measured from `/local_plan` stamps
+  inside the legs, the controller ran at 10 Hz wall: mean interval 86.4–87.4 ms sim, about 11.5 Hz sim, in the
+  baselines and in the validation. The tuning was therefore done at in-leg RTF 0.86–0.87. Phase 7 then exercised the
+  final controller at 66.7–88.0 ms (Phase 7 report §5, *Controller timing*). This is an observed range, not a
+  robustness guarantee.
 
 **Measured behaviour (`data/baseline/`):**
 
@@ -300,7 +305,7 @@ at RTF 0.87 (Phase 4b report §5). The measured |Δω| per command still clips a
 
 ## 9. Tests
 
-`colcon test` for the warehouse packages: **88 tests: 85 passed, 0 failed, 3 skipped** (copyright, by design).
+`colcon test` for the warehouse packages: **88 tests: 85 passed, 0 failed, 3 skipped** (copyright, by design). *(Development host, full Humble install. In CI the installed-package guard(s) present at this phase also skip; see the Phase 7 report §6.)*
 
 ## Limitations
 

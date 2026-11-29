@@ -263,6 +263,7 @@ The three `process has died` lines at +65–67 s after mission exit are the runn
 `colcon test` for the warehouse packages: **81 tests: 78 passed, 0 failed, 3 skipped**. The three skips are
 the `test_copyright` tests, one per package, skipped by design. Phase 3 had 78 tests; the 3 new ones are in
 `test_camera_model.py`.
+*(Development host, full Humble install. In CI the installed-package guard(s) present at this phase also skip; see the Phase 7 report §6.)*
 
 ## 8. Unknown-space policy: planned vs executed traversal
 

@@ -252,7 +252,7 @@ no-return beams. That is a trade-off against the clear/plan race the change avoi
 
 ### 7.5 Tests and runner
 
-- Automated tests: **78 collected: 75 passed, 0 failed, 3 skipped** (the copyright tests, skipped by design).
+- Automated tests: **78 collected: 75 passed, 0 failed, 3 skipped** (the copyright tests, skipped by design). *(Development host, full Humble install. In CI the installed-package guard(s) present at this phase also skip; see the Phase 7 report §6.)*
 - **Stalled first validation runner:**
   - It hung on `ros2 param get` for the BT client node, whose parameter service does not answer.
   - `timeout` lacked `-k`, so it never escalated to SIGKILL.
