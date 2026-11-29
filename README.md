@@ -157,14 +157,16 @@ Ctrl+C in Terminal 2 cancels the active goal and exits with 130. Stopping from a
 
 ```bash
 colcon test --packages-select warehouse_bringup warehouse_perception warehouse_gazebo
-colcon test-result --verbose      # v1.1: 108 tests, 105 passed, 3 skipped (copyright, by design)
+colcon test-result --verbose      # v1.1, full local install: 108 tests, 105 passed, 3 skipped (copyright)
 ```
 
 The tests run the real mission node against a mock Nav2. They cover navigation success, abort, retry,
 rejection, lost and late responses, settling and stale or missing odometry, stale, delayed, wrong or legacy-only
 marker evidence, clock stalls, the final check, and SIGINT/SIGTERM in every mission phase. They also check
 configuration, launch wiring and the map. CI runs them, then a full Gazebo mission, on every pull request
-to `main`.
+to `main`. In CI the result is 103 passed and 5 skipped. Two guards compare the project's behaviour tree and camera
+model with the *installed* Nav2 and TurtleBot3 packages, and the CI test job does not install those packages
+(details and the planned fix: [Phase 7 report §6](docs/validation/phase7_integrated_validation/REPORT.md#6-tests-and-ci)).
 
 **Run a recorded trial** (starts and stops the simulation; the tracked tree must be clean):
 
@@ -197,15 +199,19 @@ scripts/run_mission_trial.sh 13          # writes audit_logs/*_trial13.*
    then-unknown cells per mission, almost all of it free in the next snapshot. The open centre and far east
    bays are unmapped (outside the route).
 6. **Performance.** Rendering is software-only on this WSL2 host: RTF is 0.65–0.88 and the camera 2.6–7.2 Hz
-   sim, depending on mode. Nav2's control loops are wall-paced, so their sim-time rate depends on RTF.
+   sim, depending on mode. Nav2's control loops are wall-paced, so their sim-time rate depends on RTF. Inside
+   navigation legs the controller ran at its configured 10 Hz wall rate, a measured mean interval of 66.7–88.0 ms
+   sim across the final missions. That is the observed range, not a guaranteed one.
 7. **Marker presence, not pose.** Verification checks the expected ID in a fresh image; there is no marker
    pose or camera calibration. The 100° camera fails to see the marker only when the robot stops at least
-   0.125 m closer to it than intended; stops reached up to 0.053 m past the goal.
+   0.125 m closer to it than intended (tested in each station's approach direction only). Observed stops ranged
+   from 0.127 m short of the goal (inside the tested region) to 0.053 m past it (short of the failure region).
 8. **Fixed mission and launch timers.** Hard-coded waypoints, one robot. Nav2 and the detector start on timers;
    the mission waits for real readiness.
-9. **Shutdown.** Nav2's composed container (Humble) ignores SIGINT and SIGTERM. `ros2 launch` force-kills it,
-   and everything is down about 11 s after the signal. In graphical mode, Gazebo's wrapper and RViz also exit
-   abnormally during teardown (upstream).
+9. **Shutdown.** On the development host (Nav2 1.1.18), Nav2's composed container ignores SIGINT and SIGTERM.
+   `ros2 launch` force-kills it, and everything is down about 11 s after the signal. On the CI runner (Nav2
+   1.1.20) the container aborted by itself and everything was down in 4 s. In graphical mode, Gazebo's wrapper
+   and RViz also exit abnormally during teardown (upstream).
 
 ## Future work
 
@@ -214,6 +220,10 @@ scripts/run_mission_trial.sh 13          # writes audit_logs/*_trial13.*
 - Execution-time unknown-space awareness: closed-loop evaluation of local tracking with `inf_is_valid`. Strict
   tracking was shown to block DWB.
 - A hardware run, marker pose estimation, and an event-driven launch.
+- CI maintenance (the first change after v1.1):
+  - install `ros-humble-nav2-bt-navigator` and `ros-humble-turtlebot3-gazebo` in the test job, so both
+    installed-package guards run in CI;
+  - publish individual test results and skip reasons (for example, upload `pytest.xml`).
 
 ## Documentation
 

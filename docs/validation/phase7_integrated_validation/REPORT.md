@@ -33,7 +33,8 @@ conditions; they do not establish a reliability rate.
 | Settling after goal success | 0.6–1.0 s | 0.6–1.1 | 0.6–1.1 | 0.7–0.9 | 0.5–1.1 | 0.6–0.9 |
 | Marker evidence age at acceptance | 44–124 ms | 73–143 | 103–193 | 185–253 | 312–377 | 222–395 |
 | Camera (sim) | 6.92 Hz | 7.19 | 4.70 | 4.15 | 2.63 | 2.69 |
-| Controller / smoother (sim) | 10.5 / 21.3 Hz | 10.6 / 21.4 | 12.0 / 24.3 | 12.3 / 24.9 | 13.8 / 28.4 | 13.5 / 27.6 |
+| Controller / smoother, mission-window average (sim) | 10.5 / 21.3 Hz | 10.6 / 21.4 | 12.0 / 24.3 | 12.3 / 24.9 | 13.8 / 28.4 | 13.5 / 27.6 |
+| Controller interval within legs, measured mean (sim) | 88.0 ms | 87.8 | 77.1 | 75.0 | 66.7 | 68.3 |
 | Ack timeouts / orphaned goals / overlap | 0 / 0 / 0 s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | Controller aborts / recoveries (Spin/BackUp/Wait) | 1 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Loading→Inventory: time to turn 30° | **9.3 s** | **4.7** | 1.1 | **2.0** | 0.9 | **2.2** |
@@ -48,6 +49,10 @@ conditions; they do not establish a reliability rate.
 
 Signs: robot off plan "+" = toward the obstacle. Stop offset "+" = past the goal, toward the marker.
 
+The two controller rows measure different things (§5, *Controller timing*). The mission-window average counts
+messages over the whole mission, including the idle time between legs. The within-leg interval is measured from
+`/local_plan` header stamps inside each navigation leg.
+
 **Shutdown exit codes:**
 
 - Every run: detector, `robot_state_publisher`, `spawn_entity` and (headless) gzserver finish cleanly. The
@@ -55,6 +60,10 @@ Signs: robot off plan "+" = toward the obstacle. Stop offset "+" = past the goal
 - Graphical runs also have the `gazebo` wrapper exiting 255 in G1 and G2 (cleanly in G3) and `rviz2` exiting
   −11 in all three (upstream GUI teardown).
 - No process survived any teardown. The process group was empty every time.
+- **On the CI runner, shutdown differs** (run #10, §6): the Nav2 container exited with **−6** (SIGABRT, self-terminated
+  during teardown) after the forwarded SIGINT and was not escalated. Everything was down in **4 s**, against
+  10.5–11.3 s here. The runner installs Nav2 1.1.20 and this host 1.1.18, so upstream teardown differs by version and
+  host. The "force-killed (−9)" statement applies to the development host.
 
 **Host load** (`data/host_conditions.txt`):
 
@@ -176,9 +185,54 @@ validation mission):
   quantization). The quantization is a measurement uncertainty, **not a comprehensive safety bound**, and
   nothing here is a safety certification.
 
-**Stops past the goal:** in 5 of 6 runs, at least one station stop was past the goal, by up to +0.053 m (G1). That
-is still well short of the +0.125 m near-side detection failure region (Phase 4 §5.1). Every station was verified
-with fresh evidence.
+**Station displacement against the camera detection envelope:**
+
+- **Observed stops:** along-heading offsets (dx) ranged from **−0.127 to +0.053 m** over the six missions. In 5 of 6
+  runs, at least one stop was past the goal (largest +0.053 m, G1).
+- **Envelope (Phase 4 §5.1):** detection held at every tested pose from 0.25 m short of the goal up to the goal,
+  across ±0.25 m lateral offset and ±11.5° heading. At +0.125 m, 12 of 60 poses failed, all at combined lateral and
+  heading offsets.
+- **So:** stops short of the goal lay inside the tested reliable region. Stops past it (up to +0.053 m) lay in a
+  band the grid did not sample: its nearest points are the goal, where every pose was detected, and +0.125 m. Every
+  station was verified with fresh evidence.
+- **Limits:**
+  - The envelope is a grid in each station's approach frame. It says nothing about other approach directions or
+    headings beyond ±11.5°.
+  - Stops beyond the goal show that the "all stops short" assumption no longer holds (Phase 4b §6, Phase 5 §3.2).
+    Verification does not rely on it.
+
+**Controller timing** (`data/controller_intervals.txt`, `scripts/leg_intervals.py`; computed from the existing
+bags, no new simulation). Three quantities are kept apart:
+
+1. **Configured:** `controller_frequency` 10.0 Hz, paced on **wall** time (Phase 4b §5). The expected sim-time
+   interval is therefore 100 ms × RTF. This is a calculation.
+2. **Mission-window average** (the "Controller / smoother" row in §2): messages divided by the whole mission
+   window. The controller does not publish while the robot settles, verifies and waits between legs, so this
+   average **understates** the in-navigation rate. It is not the controller's rate.
+3. **Measured within legs:** the differences between consecutive `/local_plan` header stamps from goal acceptance
+   to goal success, in all five legs.
+
+| Missions (final controller) | In-leg RTF | Calculated 100 ms × RTF | Measured mean interval | Intervals > 150 ms |
+|---|---|---|---|---|
+| Phase 5 validation | 0.870 | 87.0 ms | 87.4 ms | 0 of 3,584 |
+| H1 (Phase 6 validation) | 0.876 | 87.6 | 88.0 | 1 of 3,643 (max 272 ms) |
+| H2 / H3 | 0.876 / 0.767 | 87.6 / 76.7 | 87.8 / 77.1 | 4 of 3,654 / 0 of 4,084 |
+| G1 / G2 / G3 | 0.746 / 0.659 / 0.674 | 74.6 / 65.9 / 67.4 | 75.0 / 66.7 / 68.3 | 1 / 12 / 3 (max 238 ms) |
+
+- **Measured and calculated agree within 1 ms in every mission.** The Phase 4, 4b and Phase 5 baseline bags agree as
+  well. Inside legs, the controller ran at its configured 10 Hz wall rate.
+- **Stamp quantisation:** the header stamps are quantised at 34 ms of sim time, so individual intervals take the
+  values 34, 68, 102 ms and so on. The per-mission mean is the measurement; p5–p95 lay within 34–102 ms.
+- **Observed range:** with the final controller, missions completed 5/5 at measured mean within-leg intervals of
+  **66.7–88.0 ms sim** (in-leg RTF 0.66–0.88). Longer gaps were rare (at most 12 per mission over 150 ms, max 272 ms).
+- **Not a robustness guarantee:** behaviour outside this range is not characterised. That includes RTF below 0.66
+  (which also lowers the camera rate) or above 0.88, and other hosts.
+- **Phase 5 link:** the controller was tuned at in-leg RTF 0.86–0.87 (intervals 86–87 ms), and Phase 7 then
+  exercised it down to 67 ms.
+- **CI:** CI runs record no bag. The interval on the runner (RTF 0.835 in run #10) is calculated as about 84 ms, not
+  measured.
+- **Correction to Phase 4b:** its "93 ms" and "RTF ≥ about 0.94" figures came from the mission-window average (see
+  the note in Phase 4b §5).
 
 **Unknown space:**
 
@@ -188,17 +242,89 @@ with fresh evidence.
 
 ## 6. Tests and CI
 
-- **Automated tests on the final code:** 108 tests, 105 passed, 0 failed, 3 skipped (`test_copyright` ×3, by
-  design). Phase 7 adds no code.
-- **CI** (`.github/workflows/warehouse-humble.yml`) runs `warehouse-tests` and `gazebo-smoke` on pull requests
-  into `main`. Phase 6 added `ros-humble-vision-msgs` to both jobs.
-- **Timing headroom:** the local suite takes about 6.6 min. On GitHub the pre-Phase 6 test step took 186 s
-  against a 30 min job limit, and the Gazebo mission 524 s against 50 min.
-- `main` is protected by a repository ruleset that requires `warehouse-tests` and `gazebo-smoke` (up-to-date
-  branches not required), a pull request, and blocks deletion and force-push. (Corrected: the first version of this
-  report checked only the classic protection API, which shows none of this.)
-- The integration sequence, base branches, expected commits and retargeting are in
-  `docs/release/INTEGRATION_PLAN.md`. Nothing has been merged.
+**Automated tests: local, verified CI and predicted totals are labelled separately.**
+
+| Where | Source | Collected | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| Development host (full Humble install) | local `colcon test`, final code | 108 | 105 | 0 | 3 (`test_copyright` ×3) |
+| CI `warehouse-tests`, **verified** | run #10 (id 46186345175) job log, line 42, read by the repository owner | 108 | 103 | 0 | 5 |
+| CI, integration PRs #7–#15 | job passed; totals not read (job logs need admin rights) | – | – | 0 | – |
+| CI, Phase 2b (PR #10), **predicted** before the result | collect-only at `c638b55` | 74 | 71 | 0 | 3 |
+
+The predicted row is a prediction: the Phase 2b job passed, but its totals were not read.
+
+- **Skips in CI, deduced** (the log shows totals only):
+  - 3 are the copyright tests;
+  - `test_model_differs_from_installed_only_in_camera_sensor` skips because `turtlebot3_gazebo` is not installed in
+    the job;
+  - that leaves exactly one skip. The map-server integration test is two cases that skip together, so it is not among
+    the skips: **both cases of `test_loaded_occupancy_grid_matches_pgm_classes_cell_by_cell` executed and passed**;
+  - the remaining skip is `test_bt_differs_from_stock_only_in_global_clears` (`nav2_bt_navigator` is not installed).
+- **Coverage limitation:**
+  - `test_navigation_matches_vendored_launch_structure` runs in CI, because the vendored launch is in the repository.
+  - The two **installed-package equivalence guards** (stock BT, installed camera model) need extra apt packages, so
+    they run only on a full development install. CI would not catch upstream drift in either.
+  - They stay comparisons against the installed packages, deliberately not static snapshots: detecting upstream
+    drift is their purpose. The fix is a maintenance item (release notes, *After v1.1*).
+- **Workflow:** `.github/workflows/warehouse-humble.yml` runs `warehouse-tests` and `gazebo-smoke` on pull requests
+  into `main`, plus manual dispatch. Phase 2a added `ros-humble-nav2-map-server`; Phase 6 added
+  `ros-humble-vision-msgs`.
+- **Timing headroom:** the local suite takes about 6.6 min. On GitHub the test job took about 4–7 min against a 30 min
+  limit, and the Gazebo job about 10 min against 50 min.
+- **Branch protection:** `main` is protected by a repository ruleset that requires `warehouse-tests` and
+  `gazebo-smoke` (up-to-date branches not required), requires a pull request, and blocks deletion and force-push.
+  (Corrected: the first version of this report checked only the classic protection API, which shows none of this.)
+
+**CI mission evidence and provenance.** Each run lists the commit the runner actually checked out. Pull-request runs
+test GitHub's temporary merge commit of the PR into `main`, not the branch head. Artifacts are kept locally
+(`ci_artifacts/`, not committed); their sha256 is listed.
+
+| Run | Event / tested commit | Nav2 params sha256 | Result | RTF / cores | Artifact sha256 |
+|---|---|---|---|---|---|
+| #10, id 46186345175 | `workflow_dispatch` on this branch, `8cd7e3f` itself | `cb66b92c…` (identical to every local Phase 6–7 run) | 5/5, exit 0, final check passed; 0 failures, retries, recoveries | 0.835 / 4 | `98a17bb4…` |
+| #14, id 46199776676 (Phase 2b, PR #10) | `pull_request`, merge ref `b60bbcb` (parents `9e62745`, `c638b55`; tree identical to `c638b55`) | `b68495fa…` (identical to Phase 2b's local run) | 5/5, exit 0; 0 failures, retries, recoveries | 0.860 / 4 | `74787927…` |
+
+- **Run #10 on the final code** (graphical, Xvfb): settling took 0.6–1.2 s, and the marker evidence was 132–175 ms
+  old, captured 0.03–0.17 s after settling. `warehouse-tests` passed in the same run. Its source tree (`src/`,
+  `scripts/`, `.github/`) is identical to the merged Phase 6 (`eecd61d`).
+- **Signal-reset wrapper across hosts:** on the runner, `scripts/run_mission_trial.sh` started `ros2 launch` through
+  `scripts/sigdfl_exec.py`. Launch logged "user interrupted with ctrl-c (SIGINT)" and forwarded it to every process,
+  so the wrapper restored SIGINT handling on a second host.
+- **Shutdown across hosts:**
+  - Runner: the system was down in **4 s**. The Nav2 container exited with **−6** (SIGABRT, self-terminated during
+    teardown) and was not escalated, with no "failed to terminate" lines. The detector, gazebo and
+    `robot_state_publisher` exited cleanly; `rviz2` exited −11 (upstream).
+  - Development host: down in 10.5–11.3 s. Launch killed the container (−9) after it ignored SIGINT and SIGTERM.
+  - The runner installs Nav2 1.1.20 and this host 1.1.18 (recorded in Phase 2a), so upstream teardown differs by
+    version and host.
+- **Acknowledgement timeouts across hosts (Phase 2b, run #14):**
+  - The pre-Phase 3 configuration (20 ms budget, full global clears) logged **1** acknowledgement timeout
+    (`compute_path_to_pose`) on the 4-core runner at RTF 0.86. It triggered 1 full global-costmap clear, with no
+    planning failure, recovery or retry afterwards.
+  - This is consistent with the Phase 3 finding that these timeouts are not caused by low RTF alone. It is a single
+    observation, not a rate.
+  - A prediction was recorded before the result was inspected, and it matched: most likely a pass, a non-zero
+    timeout count, and no map, goal or marker failures.
+  - Orphaned goals cannot be measured from the CI artifact.
+
+**Integration.** Every phase was merged into `main` with a merge commit, in the order of
+`docs/release/INTEGRATION_PLAN.md`, after both required checks passed on the PR head. Each time, the resulting `main`
+tree was identical to the merged head:
+
+| PR | Phase | Head | CI run id | Merge commit |
+|---|---|---|---|---|
+| #7 | v1.0.1 diagnostic investigation | `6dad6f5` | 45725175497 | `2e42ba4` |
+| #8 | 1 | `69befa2` | 46192048725 | `064cd13` |
+| #9 | 2a | `8b048f6` | 46195575398 | `9e62745` |
+| #10 | 2b | `c638b55` | 46199776676 | `34bc695` |
+| #11 | 3 | `3817e8b` | 46203509507 | `b6d767a` |
+| #12 | 4 | `1b1f48d` | 46204993722 | `810f5cb` |
+| #13 | 4b | `6730dc7` | 46225644948 | `aa09ace` |
+| #14 | 5 | `fe93537` | 46227217419 | `6f7c1a7` |
+| #15 | 6 | `4cba097` | 46228856882 | `eecd61d` |
+
+Phase 7 (this branch) is documentation and evidence only: compared with `eecd61d`, no file under `src/`, `scripts/`
+or `.github/` differs.
 
 ## 7. Acceptance
 
@@ -211,12 +337,15 @@ with fresh evidence.
 | No collisions in the tested missions | **Met:** for the modelled collision outline (excluding the LiDAR overhang), clearance ≥ 0.185 m by geometric bound and ≥ 0.25 m measured at the pinch; not a safety bound |
 | Positioning within 0.15 m | **Met:** max 0.127 m |
 | Transparent reporting of clearance, timing and shutdown limitations | **Met:** §5 and the Phase 5–6 reports |
-| Passing automated tests | **Met:** 105 passed, 0 failed, 3 skipped by design |
+| Passing automated tests | **Met:** locally 105 passed, 0 failed, 3 skipped (copyright); in CI 103 passed, 0 failed, 5 skipped (copyright and the two installed-package guards, §6) |
 
 **Limitations carried into v1.1:**
 
 - The departure delay (§5).
 - The south-pinch clearance variation.
 - Method-dependent acceleration peaks.
-- Nav2's container needing SIGKILL at shutdown, and upstream GUI teardown exits.
-- Simulation only, one machine, six missions.
+- Nav2's container being force-killed at shutdown on the development host (on the CI runner it self-aborts), and
+  upstream GUI teardown exits.
+- Simulation only: six missions on one machine, plus CI missions on GitHub runners.
+- The CI test job does not run the two installed-package equivalence guards (§6).
+- Controller timing is characterised only for measured within-leg intervals of 66.7–88.0 ms sim (§5).

@@ -1,6 +1,12 @@
 # v1.1 integration plan (stacked pull requests)
 
-Generated from git on the development machine; `main` is at `01ce6a5` (v1.0.1). Nothing has been merged.
+Generated from git on the development machine when `main` was at `01ce6a5` (v1.0.1).
+
+**Status (2026-11-28):** PRs #7–#15 are merged in this order with merge commits, and `main` is at `eecd61d`
+(Phase 6). In practice each next PR was opened directly against `main` after the previous merge, which is
+equivalent to retargeting. Only `feat/integrated-validation` (Phase 7) remains. The PR numbers, merge commits and CI
+runs are listed in `docs/validation/phase7_integrated_validation/REPORT.md` §6. The table below is the original
+plan, kept unchanged.
 
 ## Rules
 

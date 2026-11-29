@@ -51,7 +51,24 @@ release has not been validated on hardware and is not safety-certified.
 - **Missions:** six full missions on the final code, three headless and three graphical: 6/6 completed with exit
   0, 30/30 stations verified, final check passed in all. Details:
   `docs/validation/phase7_integrated_validation/REPORT.md`.
-- **Tests:** 108 automated tests, 105 passed, 0 failed, 3 skipped (copyright, by design).
+- **Independent CI mission:** full-stack run #10 (id 46186345175) on a 4-core GitHub runner, graphical under Xvfb,
+  on the final implementation (`8cd7e3f`; later commits change documentation only):
+  - same Nav2 parameter hash as every local run (`cb66b92c…`);
+  - 5/5, exit 0, final check passed;
+  - RTF 0.835; marker evidence 132–175 ms old;
+  - every integration PR (#7–#15) also passed both CI checks before it was merged.
+- **Tests** (local and CI are reported separately):
+
+  | Where | Collected | Passed | Failed | Skipped |
+  |---|---|---|---|---|
+  | Development host (full Humble install) | 108 | 105 | 0 | 3 (copyright, by design) |
+  | CI `warehouse-tests` (run #10, verified from the job log) | 108 | 103 | 0 | 5 (copyright, and the two installed-package guards) |
+
+  In CI, the map-server integration test ran and passed (deduced from the skip count; Phase 7 report §6).
+- **Controller timing:** inside navigation legs, the controller ran at its configured 10 Hz wall rate. The measured
+  mean interval was 66.7–88.0 ms sim across the final missions, from existing bags. This is an observed range,
+  not a robustness guarantee. Phase 4b's "RTF ≥ 0.94" statement was an extrapolation from mission-window averages
+  and is corrected in that report.
 
 ## Known limitations
 
@@ -63,17 +80,44 @@ See the README (Limitations) and the Phase 5–7 reports:
   - The controller's obstacle-directed tracking deviation rises with its alignment distance.
   - Six missions do not establish a consistent reduction, and the original clearance criterion is not shown to be
     met.
-- An occasional DWB departure delay at the Loading Zone: 2–9 s in 4 of 7 runs with the v1.1 controller, from a
-  near-flat cost landscape (recorded DWB evidence). The cause is not established. Future work: Nav2's
-  `RotationShimController`.
+- **Departure delay:** an occasional DWB delay at the Loading Zone, 2–9 s in 4 of 7 runs with the v1.1
+  controller and none in 3 baselines.
+  - The recorded DWB evidence shows a near-flat cost landscape. In H2, standing still cost 46.40 against 46.60 for
+    the best turn.
+  - The cause is not established. The association with the longer alignment distance is plausible but untested.
+  - It ended once in a progress-checker abort with an internal restart, and never caused a mission failure.
+  - Future work: Nav2's `RotationShimController`.
 - No execution-time unknown-space awareness in the controller.
 - Software rendering limits RTF and camera rate on the development host.
-- Nav2's composed container is force-killed at shutdown (upstream).
+- **Shutdown depends on the host:**
+  - On the development host (Nav2 1.1.18), the Nav2 container is force-killed by launch (−9), and everything is
+    down in 10.5–11.3 s.
+  - On the CI runner (Nav2 1.1.20), it self-aborted (−6) and everything was down in 4 s.
+  - Both are upstream teardown behaviour.
+- **Detection envelope:** tested only in each station's approach direction. Observed stops ranged from 0.127 m
+  short of the goal (inside the tested region) to 0.053 m past it (short of the failure region). The near-side
+  failure region starts at about 0.125 m past the goal, with lateral and heading offsets.
+- **CI coverage:** the two installed-package equivalence guards (stock Nav2 behaviour tree, installed TurtleBot3
+  camera model) run only on a full local install. They skip in CI, which therefore would not detect upstream drift
+  in either.
+- **Timing:** controller behaviour is characterised only at measured within-leg intervals of 66.7–88.0 ms sim
+  (in-leg RTF 0.66–0.88), measured on the development host. On CI runners it is only calculated (about 84 ms at
+  RTF 0.835).
+
+## After v1.1 (maintenance backlog, not part of this release)
+
+1. Install `ros-humble-nav2-bt-navigator` in the CI `warehouse-tests` job, so the stock-BT guard
+   (`test_bt_differs_from_stock_only_in_global_clears`) runs in CI.
+2. Install `ros-humble-turtlebot3-gazebo` in the same job, so the installed camera-model guard
+   (`test_model_differs_from_installed_only_in_camera_sensor`) runs in CI. Expected CI totals afterwards: 105 passed
+   and 3 skipped.
+3. Make individual test results and skip reasons visible in CI, for example by uploading `build/*/pytest.xml` as an
+   artifact. Today the job log shows only the totals.
 
 ## Before tagging
 
-1. Merge the stacked pull requests in order (`docs/release/INTEGRATION_PLAN.md`), with `warehouse-tests` and
-   `gazebo-smoke` green on each.
+1. **Done for PRs #7–#15:** each was merged in order (`docs/release/INTEGRATION_PLAN.md`) with a merge commit,
+   with `warehouse-tests` and `gazebo-smoke` green. **Remaining:** merge the Phase 7 PR the same way.
 2. Verify CI on the final `main`, then tag `v1.1` on that merge commit and publish this file as the release text.
 3. Copy the Windows backups (`C:\Users\user\warehouse_ws_backups\`) to **independent external storage**. They
    currently exist only on the development laptop.
