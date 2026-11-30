@@ -118,7 +118,9 @@ A clock-stall watchdog can halt the mission from any active state.
 
 - **Before every goal:** action-server discovery, a fresh ACTIVE response from
   `bt_navigator`, the identity of the monitored status publishers, no active goal reported by
-  the monitored actions, and a stationary hold across odometry samples. Before retrying an
+  the monitored actions (since v1.1.1 tracked by goal id: a goal stays active until a status
+  array reports that goal as succeeded, canceled or aborted), and a stationary hold across
+  odometry samples. Before retrying an
   abort, it also requires evidence that `follow_path` was active during this attempt and has
   since cleared.
 - **Every wait is bounded.** Mission waits run on simulation time. Communication watchdogs
@@ -129,11 +131,18 @@ A clock-stall watchdog can halt the mission from any active state.
 - **After every arrival (Phase 6):** goal success is not taken as settling. The robot must show
   fresh, finite odometry below 5 mm/s and 0.01 rad/s, held for 0.5 s sim *after* goal success
   (bounded at 10 s). Only then does the marker check start, and it accepts only camera images
-  **captured after settling** (their own acquisition stamp), no older than 1.0 s sim, that
-  contain the expected ID while the robot is still stationary. Settling and verification share
-  one bounded per-station deadline.
-- **Before reporting success:** a final check that the robot is still settled (on fresh
-  odometry) and no Nav2 goal is active; otherwise the mission finishes with exit code 1.
+  **captured after settling** (their own acquisition stamp), no older than 1.0 s sim and no more
+  than 0.2 s sim ahead of the node clock (`marker_future_tolerance`, v1.1.1), that contain the
+  expected ID while the robot is still stationary. Settling and verification share one bounded
+  per-station deadline. Since v1.1.1, both the image acquisition and the judgment must precede the
+  earlier of the verification and station deadlines, and a confirmation is never committed at or
+  after the station deadline (`marker_evidence_rejection()`).
+- **Before reporting success:** a final check (up to `final_check_timeout`, 10 s sim) that the robot
+  is still settled (on fresh odometry), no Nav2 goal is active, and (since v1.1.1) every monitored
+  action status topic still has exactly the one publisher recorded when the last goal was sent;
+  otherwise the mission finishes with exit code 1. Publisher identity only shows that the reporting
+  server was not lost, replaced or duplicated; it does not prove the status is fresh, and none of
+  these checks is a hardware safety function.
 - **Signals:** Ctrl+C or SIGTERM only set a flag; the main loop then runs the bounded cleanup.
 - **Exit codes:** 0 all succeeded, 1 finished with failed tasks or unconfirmed completion,
   2 halted, 3 never started, 130 interrupted. After a halt the node prints `ROBOT STOP VERIFIED (odometry)` or
@@ -159,7 +168,13 @@ Interfaces, parameters and design notes are in [`docs/operation.md`](../docs/ope
 `navigate_to_pose_w_replanning_and_recovery_keep_static.xml` calls `compute_path_to_pose`, `follow_path`, `spin`,
 `wait`, `backup` and the costmap clear services. Its global clears keep the static layer (Phase 3).
 
-**TF tree:** `map → odom` (AMCL) `→ base_footprint` (Gazebo diff drive; odometry source = world truth) `→ base_link → base_scan, camera_link, wheels` (`robot_state_publisher`).
+**TF tree:** `map → odom` (AMCL) `→ base_footprint` (Gazebo diff drive; odometry source = world truth) `→ base_link → base_scan, imu_link, caster_back_link, wheel_left_link, wheel_right_link` (`robot_state_publisher`, from the stock `turtlebot3_burger.urdf`).
+
+**No camera frame in TF:** the camera images carry `frame_id: camera_link` (set by the camera plugin of the project
+camera model), but no node publishes a transform for `camera_link`: the URDF loaded by `robot_state_publisher` has
+no camera, and the TF recorded in the Phase 7 H2 bag contains no camera frame. Nothing in the project consumes
+camera TF (marker verification uses marker IDs only, not marker poses). *(Corrected 2026-11-29, v1.1.1: this tree
+previously listed `camera_link` under `base_link`.)*
 
 **Clocks:**
 
