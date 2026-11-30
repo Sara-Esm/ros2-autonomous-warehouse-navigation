@@ -7,7 +7,9 @@ mission manager already receives:
 * ActionActivityTracker: active goals per Nav2 action server, from each
   server's ``<action>/_action/status`` topic. A failed NavigateToPose does not
   mean Nav2 is idle: Trial 08 logged spin/backup/follow_path goals still
-  running for about a minute after the outer goal aborted.
+  running for about a minute after the outer goal aborted. Since v1.1.1 goals
+  are tracked by goal id: a goal stays active until a status array reports that
+  same goal id as terminal.
 * MotionTracker: whether odometry shows the robot as stationary, and for how
   long, measured in both simulation time and wall time.
 """
@@ -21,13 +23,19 @@ ACTIVE_GOAL_STATES = frozenset((
     GoalStatus.STATUS_EXECUTING,
     GoalStatus.STATUS_CANCELING,
 ))
+TERMINAL_GOAL_STATES = frozenset((
+    GoalStatus.STATUS_SUCCEEDED,
+    GoalStatus.STATUS_CANCELED,
+    GoalStatus.STATUS_ABORTED,
+))
 
 
 class ActionActivityTracker:
     """Track which Nav2 action servers report goals that are still active."""
 
     def __init__(self):
-        self._active = {}
+        self._active = {}       # action name -> ids of goals reported active, not yet terminal
+        self._terminal = {}     # action name -> ids of goals reported terminal
         self._busy_during_attempt = set()
 
     def begin_attempt(self):
@@ -37,16 +45,32 @@ class ActionActivityTracker:
         return action_name in self._busy_during_attempt
 
     def update(self, action_name, status_list):
-        """Record the latest GoalStatusArray.status_list for an action server."""
-        self._active[action_name] = sum(
-            1 for status in status_list if status.status in ACTIVE_GOAL_STATES
-        )
-        if self._active[action_name]:
+        """
+        Record one GoalStatusArray.status_list received on an action's status topic.
+
+        A goal reported active stays active until an array reports the same goal id as terminal
+        (succeeded, canceled or aborted). An array that omits the goal, for example an empty array
+        from a second or restarted publisher on the same topic, does not clear it, and an active
+        report for a goal already seen terminal is ignored. Humble's rclpy does not say which
+        publisher sent a message, so the goal id is the only available match; action servers keep
+        terminal goals listed in later arrays (Phase 6/7 recordings: every goal reached a terminal
+        status, repeated in a median of 350-460 later arrays).
+        """
+        active = self._active.setdefault(action_name, set())
+        terminal = self._terminal.setdefault(action_name, set())
+        for status in status_list:
+            goal_id = bytes(status.goal_info.goal_id.uuid)
+            if status.status in TERMINAL_GOAL_STATES:
+                terminal.add(goal_id)
+                active.discard(goal_id)
+            elif status.status in ACTIVE_GOAL_STATES and goal_id not in terminal:
+                active.add(goal_id)
+        if active:
             self._busy_during_attempt.add(action_name)
 
     def active_actions(self):
         """Return {action_name: active_goal_count} for servers with active goals."""
-        return {name: n for name, n in self._active.items() if n > 0}
+        return {name: len(ids) for name, ids in self._active.items() if ids}
 
     def idle(self):
         return not self.active_actions()

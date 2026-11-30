@@ -12,8 +12,12 @@ confirms each one by reading its ArUco marker, and returns to its start. A super
 when a station counts as visited: Nav2 reports the goal reached, the robot is physically settled, and the
 camera has seen the right marker in an image taken after it stopped.
 
-**v1.1 results** (simulation; three missions per mode; details in the
-[Phase 7 report](docs/validation/phase7_integrated_validation/REPORT.md)):
+**v1.1 results** (simulation; three missions per mode, five of them hash-verified on the final implementation and
+one the Phase 6 validation mission; details in the
+[Phase 7 report](docs/validation/phase7_integrated_validation/REPORT.md)). v1.1.1 fixes three correctness defects
+in the mission node's evidence and final-check logic
+([release notes](docs/release/RELEASE_NOTES_v1.1.1.md)). The corrected checks accept all 30 recorded observations
+whose parameters are verifiable, and H1's 5 on the conditions that can be evaluated:
 
 | | v1.0.1 (diagnostic run) | v1.1 headless | v1.1 graphical |
 |---|---|---|---|
@@ -105,7 +109,7 @@ states its limitations. Selected results:
 | 1 | Goals measured in the world frame were sent as map goals (≈2° rotation) → frame correction | mean position error 0.35 → 0.07 m |
 | 2a/2b | The map loaded never-observed space as free → correct classification, then a new SLAM map and surveyed goals | first plans over unknown cells 25.9 m → 0.08 m |
 | 3 | Nav2's 20 ms acknowledgement budget caused orphaned goals and recoveries → 200 ms, plus a keep-static behaviour tree | acknowledgement timeouts 19 → 0; recoveries 9 → 0 |
-| 4 | The 182° wide-angle camera rendered six views per frame in software → 100° pinhole camera | camera frames 6× faster; verification latency 1.35 → 0.23 s |
+| 4 | The 182° wide-angle camera rendered six views per frame in software → 100° pinhole camera | camera frames 6× faster; goal success → station verified: 1.35 → 0.23 s wall (Phase 4); later phases in the [timing table](docs/release/RELEASE_NOTES_v1.1.md#validation) |
 | 4b | The GUI's CPU cost → optional headless mode | RTF 0.76 → 0.87 |
 | 5 | DWB corrective swings; heading limited by the tolerance → alignment look-ahead and tolerance | total rotation −14%; settled heading 6–9° → about 4° |
 | 6 | Arrival was taken as completion; the marker message was unstamped → settling, fresh stamped evidence, final check; signal and shutdown fixes | no verification on stale or moving evidence in fault tests; project processes exit cleanly |
@@ -157,14 +161,16 @@ Ctrl+C in Terminal 2 cancels the active goal and exits with 130. Stopping from a
 
 ```bash
 colcon test --packages-select warehouse_bringup warehouse_perception warehouse_gazebo
-colcon test-result --verbose      # v1.1, full local install: 108 tests, 105 passed, 3 skipped (copyright)
+colcon test-result --verbose      # v1.1.1, full local install: 206 tests, 203 passed, 3 skipped (copyright)
 ```
 
 The tests run the real mission node against a mock Nav2. They cover navigation success, abort, retry,
-rejection, lost and late responses, settling and stale or missing odometry, stale, delayed, wrong or legacy-only
-marker evidence, clock stalls, the final check, and SIGINT/SIGTERM in every mission phase. They also check
+rejection, lost and late responses, settling and stale or missing odometry, stale, delayed, future-dated, late,
+wrong or legacy-only marker evidence, verification and station deadlines, clock stalls, the final check
+(including lost, replaced or duplicated Nav2 status publishers), and SIGINT/SIGTERM in every mission phase. They also check
 configuration, launch wiring and the map. CI runs them, then a full Gazebo mission, on every pull request
-to `main`. In CI the result is 103 passed and 5 skipped. Two guards compare the project's behaviour tree and camera
+to `main`. In CI the v1.1 result was 103 passed and 5 skipped (v1.1.1: 201 passed and 5 skipped expected, not yet
+run). Two guards compare the project's behaviour tree and camera
 model with the *installed* Nav2 and TurtleBot3 packages, and the CI test job does not install those packages
 (details and the planned fix: [Phase 7 report §6](docs/validation/phase7_integrated_validation/REPORT.md#6-tests-and-ci)).
 
@@ -178,7 +184,8 @@ scripts/run_mission_trial.sh 13          # writes audit_logs/*_trial13.*
 
 ## Limitations
 
-1. **Simulation only.** Six missions on one WSL2 machine, plus CI. They show repeatable completion under
+1. **Simulation only.** Six missions on one WSL2 machine (five hash-verified on the final implementation, plus the
+   Phase 6 validation mission), plus CI. They show repeatable completion under
    these conditions, not a reliability rate. There was no hardware, no other worlds and no other start poses.
 2. **No independent safety layer.** Stationarity and stops are judged from the same odometry the controller
    uses. Nothing here is safety-certified.
@@ -229,7 +236,8 @@ scripts/run_mission_trial.sh 13          # writes audit_logs/*_trial13.*
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): nodes, topics, actions, TF, state machine, v1.1 parameters
 - [`docs/validation/README.md`](docs/validation/README.md): every phase report and per-phase results
-- [`docs/release/RELEASE_NOTES_v1.1.md`](docs/release/RELEASE_NOTES_v1.1.md) and
+- [`docs/release/RELEASE_NOTES_v1.1.1.md`](docs/release/RELEASE_NOTES_v1.1.1.md),
+  [`docs/release/RELEASE_NOTES_v1.1.md`](docs/release/RELEASE_NOTES_v1.1.md) and
   [`docs/release/INTEGRATION_PLAN.md`](docs/release/INTEGRATION_PLAN.md)
 - [`docs/diagnostics/REPORT.md`](docs/diagnostics/REPORT.md): the v1.0.1 diagnostic investigation
 - [`docs/operation.md`](docs/operation.md): package layout, parameters, stopping the mission

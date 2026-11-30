@@ -54,8 +54,9 @@ Stop the recording after the exit code is visible.
 
 ## 4. Stop the simulation
 
-Press Ctrl+C in Terminal 1. In Humble, Nav2's container is force-killed by `ros2 launch` after about 11 s; the
-error lines this prints are expected (upstream behaviour; see the README, Limitations).
+Press Ctrl+C in Terminal 1. On the development host (Nav2 1.1.18), Nav2's container is force-killed by
+`ros2 launch` after about 11 s; on newer Nav2 patch releases it may abort by itself sooner (CI, Nav2 1.1.20: about
+4 s). The error lines this prints are expected (upstream behaviour; see the README, Limitations).
 
 ## 5. Publishing the recording
 

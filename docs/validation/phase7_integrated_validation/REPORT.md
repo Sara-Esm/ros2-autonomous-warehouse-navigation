@@ -15,8 +15,18 @@ conditions; they do not establish a reliability rate.
 
 - **Order and conditions:** run order H2, G1, H3, G2, G3, alternating modes. Each run started on a quiet host
   (load < 2) with an empty process group.
-- **Configuration:** every run used the same installed configuration. The Nav2 parameter hash is `cb66b92c…`,
-  and the mission-node and detector hashes are recorded in each run's `meta.txt`.
+- **Configuration:** every run used the same Nav2 parameters (hash `cb66b92c…`), camera model, simulation launch
+  and stations, as recorded in each run's `meta.txt`.
+  - **H2, H3, G1, G2, G3 are hash-verified on the final implementation:** they ran on
+    `feat/integrated-validation` at `4cba097` with no uncommitted source change, and their recorded mission-node
+    (`77d5ecad…`) and detector (`f9514a38…`) hashes equal the v1.1 sources (`47789a7`).
+  - **H1 is the successful Phase 6 validation mission**, reused here. It ran on `feat/mission-verification` at
+    `fe93537` with an uncommitted source diff (sha256 `56bc4598…`), and its `meta.txt` records no mission-node or
+    detector hash. The Phase 6 patch preserved in the backups has a different hash, so the available evidence
+    cannot establish that H1's installed source was identical to v1.1.
+  - *Correction note (2026-11-29, v1.1.1):* this item originally read "every run used the same installed
+    configuration … the mission-node and detector hashes are recorded in each run's `meta.txt`", which is not true
+    for H1.
 - **Teardown:** by tracked process group, with the signal sent to `ros2 launch` only.
 - **Nothing was excluded:** no run failed, and every run is reported.
 - Evidence per run is in `data/<run>/`; the consolidated table is `data/integrated_table.md`.
@@ -35,7 +45,7 @@ conditions; they do not establish a reliability rate.
 | Camera (sim) | 6.92 Hz | 7.19 | 4.70 | 4.15 | 2.63 | 2.69 |
 | Controller / smoother, mission-window average (sim) | 10.5 / 21.3 Hz | 10.6 / 21.4 | 12.0 / 24.3 | 12.3 / 24.9 | 13.8 / 28.4 | 13.5 / 27.6 |
 | Controller interval within legs, measured mean (sim) | 88.0 ms | 87.8 | 77.1 | 75.0 | 66.7 | 68.3 |
-| Ack timeouts / orphaned goals / overlap | 0 / 0 / 0 s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Ack timeouts / late accepts after an ack timeout / behaviour overlap (definitions below) | 0 / 0 / 0 s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | Controller aborts / recoveries (Spin/BackUp/Wait) | 1 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Loading→Inventory: time to turn 30° | **9.3 s** | **4.7** | 1.1 | **2.0** | 0.9 | **2.2** |
 | Cruise reversals / nav-min | 0.93 | 1.31 | 2.09 | 1.89 | 2.08 | 2.46 |
@@ -44,6 +54,23 @@ conditions; they do not establish a reliability rate.
 | South pinch: centre / footprint (window min) | 0.33 / 0.25 m | 0.37 / 0.29 | 0.32 / 0.25 | 0.40 / 0.32 | 0.33 / 0.25 | 0.32 / 0.25 |
 | South pinch: plan clearance / robot off plan / AMCL error | 0.36 m / +0.6 cm / 4.5 cm | 0.43 / +1.7 / 10.4 | 0.32 / −1.3 / 4.0 | 0.43 / +1.0 / 6.8 | 0.36 / +1.2 / 10.9 | 0.32 / −0.6 / 12.9 |
 | Stop offset toward marker (dx) | −0.097…+0.006 m | −0.127…+0.040 | −0.124…−0.020 | −0.095…+0.053 | −0.099…+0.018 | −0.111…+0.022 |
+| Arrival to evidence judgment (settling + capture + age, from the mission log; sim) | 0.70–1.20 s | 0.70–1.30 | 0.80–1.30 | 1.09–1.20 | 0.90–1.70 | 0.90–1.50 |
+
+**Measurement definitions** (`diagnostics_phase3/timing_metrics.py`, applied unchanged):
+
+- *Late accepts after an acknowledgement timeout* (called "orphaned goals" earlier): a new goal of the same action
+  first accepted after a behaviour-tree acknowledgement timeout. With 0 timeouts, this count is 0 by definition.
+- *Behaviour overlap:* time during which two or more of spin, backup, wait and drive_on_heading are executing at
+  once.
+- Neither measures overlapping NavigateToPose goals. One navigation goal at a time is enforced by the mission
+  design (numbered goals, readiness gate) and tested in the mock-Nav2 failure-path tests, not measured in these
+  missions. *(Clarification added 2026-11-29, v1.1.1.)*
+
+**Perception timing:** marker evidence age (above) is the image's acquisition age when the mission judged it, in
+sim time. It is not the latency from goal success to station verified, which was a mean of 0.23 s wall in Phase 4
+(before settling existed) and 1.10 s wall in Phase 6 (including the settling hold). In these missions, goal success
+to evidence judgment (settling delay + capture offset + image age) was 0.70–1.70 s sim for H2–G3 and 0.70–1.20 s
+for H1 (row above, computed from logged values with 0.01 s resolution).
 | Live-unknown path / residual | 4.27 / 0.31 m | 3.47 / 0.15 | 3.62 / 0.40 | 2.37 / 0.00 | 3.17 / 0.30 | 3.53 / 0.46 |
 | Shutdown (signal → group empty) | 10.5 s | 10.5 | 10.9 | 11.1 | 10.8 | 11.3 |
 
@@ -90,7 +117,7 @@ messages over the whole mission, including the idle time between legs. The withi
 | Camera / RTF | 4.7–7.2 Hz sim / 0.77–0.88 | 2.6–4.2 Hz sim / 0.65–0.75 |
 | Wall time | 418–469 s | 491–560 s |
 | Footprint clearance at the south pinch | 0.25–0.29 m | 0.25–0.32 m |
-| Timeouts, orphans, overlap, recoveries | 0 | 0 |
+| Ack timeouts, late accepts after a timeout, behaviour overlap, recoveries (§2 definitions) | 0 | 0 |
 | Shutdown | 10.5–10.9 s | 10.8–11.3 s |
 
 ## 4. Comparison with the v1.0.1 baseline
@@ -330,10 +357,10 @@ or `.github/` differs.
 
 | Criterion | Result |
 |---|---|
-| Repeatable completion in both modes | **Met:** 3/3 headless and 3/3 graphical, exit 0 |
+| Repeatable completion in both modes | **Met:** 3/3 headless and 3/3 graphical, exit 0. Five missions are hash-verified on the final implementation; H1 is the separate Phase 6 validation mission (§1) |
 | Station verification with fresh perception evidence | **Met:** 30/30 visits; evidence captured after settling, 44–395 ms old |
 | Explicit stationary-state completion | **Met:** every station settled; final check passed in 6/6 |
-| No overlapping or orphaned navigation goals in tested scenarios | **Met:** 0 in all runs and in the failure-path tests |
+| No overlapping or orphaned navigation goals in tested scenarios | **Met as measured:** 0 acknowledgement timeouts (so 0 late accepts by definition) and 0 s behaviour overlap in all runs (§2 definitions); one navigation goal at a time is enforced by design and tested in the failure-path tests, not measured in the missions |
 | No collisions in the tested missions | **Met:** for the modelled collision outline (excluding the LiDAR overhang), clearance ≥ 0.185 m by geometric bound and ≥ 0.25 m measured at the pinch; not a safety bound |
 | Positioning within 0.15 m | **Met:** max 0.127 m |
 | Transparent reporting of clearance, timing and shutdown limitations | **Met:** §5 and the Phase 5–6 reports |
@@ -346,6 +373,7 @@ or `.github/` differs.
 - Method-dependent acceleration peaks.
 - Nav2's container being force-killed at shutdown on the development host (on the CI runner it self-aborts), and
   upstream GUI teardown exits.
-- Simulation only: six missions on one machine, plus CI missions on GitHub runners.
+- Simulation only: six missions on one machine (five hash-verified on the final implementation, plus the Phase 6
+  validation mission H1), plus CI missions on GitHub runners.
 - The CI test job does not run the two installed-package equivalence guards (§6).
 - Controller timing is characterised only for measured within-leg intervals of 66.7–88.0 ms sim (§5).

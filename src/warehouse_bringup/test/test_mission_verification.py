@@ -142,6 +142,31 @@ def test_final_check_requires_robot_stationary(harness_factory):
     assert m.exit_code == wan.EXIT_FAILURES
 
 
+@pytest.mark.parametrize('replace', [False, True], ids=['lost', 'replaced'])
+def test_final_check_refuses_completion_after_status_publisher_change(harness_factory, replace):
+    # The change happens after the last goal was sent (the gate has recorded the identities) and
+    # is synchronized with the mission observing it in the ROS graph, before the final check.
+    h = harness_factory(params={'task_hold': 2.0})
+    last = len(wan.WAYPOINTS) - 1
+    assert h.wait_until(lambda: h.mission.current_index == last and
+                        h.mission.state in (wan.NAVIGATING, wan.SETTLING, wan.VERIFYING), 40.0)
+    recorded = h.mission.attempt_publishers['spin']
+    h.mock.swap_status_publisher('spin', replace)
+
+    def observed():
+        now = h.mission.status_publishers()['spin']
+        return len(now) == 1 and now != recorded if replace else now == ()
+    assert h.wait_until(observed, 10.0), 'publisher change not observed in the ROS graph'
+    assert h.mission.state not in (wan.FINAL_CHECK, wan.FINISHED), (
+        'change observed only after the final check began; the test is inconclusive')
+    m = h.run(timeout=20.0)
+    assert m.successful_tasks == 5
+    assert m.completion_confirmed is False
+    assert m.exit_code == wan.EXIT_FAILURES
+    problems = m.publisher_problems(m.status_publishers())
+    assert any('spin' in p for p in problems)
+
+
 # --------------------------------------------- shutdown in each mission phase
 
 class _MockOnly(_MockOnlyBase):

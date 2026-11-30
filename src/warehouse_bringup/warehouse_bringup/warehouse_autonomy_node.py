@@ -28,11 +28,17 @@ Design
   continuously for settle_hold (simulation time). Goal acceptance is not
   treated as settling. Marker evidence must then come from a camera image
   captured after settling (its acquisition stamp, from
-  /warehouse/marker_detections), no older than marker_max_age, and contain the
-  expected ID while the robot is still stationary. Settling plus verification
-  are bounded by one per-station deadline.
-* Mission success is reported only after a final check: the robot settled and
-  no Nav2 goal active. Otherwise the mission finishes with failures.
+  /warehouse/marker_detections), no older than marker_max_age, no more than
+  marker_future_tolerance ahead of the node clock, and contain the expected ID
+  while the robot is still stationary. Settling plus verification are bounded
+  by one per-station deadline. Both the image acquisition and the callback's
+  judgment must precede the earlier of the verification and station deadlines
+  (marker_evidence_rejection()); a confirmation judged in time is committed by
+  the next tick unless the station deadline has expired by then.
+* Mission success is reported only after a final check (final_check_timeout,
+  sim): the robot settled, no Nav2 goal active, and every monitored action
+  status publisher still the single one recorded when the last goal was sent.
+  Otherwise the mission finishes with failures.
 * After a halt the node observes odometry and Nav2 action status for a short
   window and reports whether a stop was verified. This is passive monitoring
   only: the node never publishes velocity commands, and it is not a safety
@@ -43,6 +49,7 @@ Process exit code: 0 = all tasks succeeded, 1 = finished with failed tasks,
 130 = interrupted.
 """
 
+from fractions import Fraction
 import math
 import signal
 import sys
@@ -103,6 +110,58 @@ def yaw_to_quaternion(yaw_deg):
     return math.sin(yaw_rad / 2.0), math.cos(yaw_rad / 2.0)
 
 
+def seconds_to_limit_ns(seconds):
+    """
+    Convert a time limit in seconds to whole nanoseconds without rounding it upward.
+
+    Returns None for +inf (no limit). For a finite value, returns floor(seconds * 1e9) computed
+    exactly from the double (any size): for an integer age, age <= seconds * 1e9 holds exactly when
+    age <= that floor. NaN and -inf are refused (ValueError).
+    """
+    if seconds == math.inf:
+        return None
+    if not math.isfinite(seconds):
+        raise ValueError(f'time limit must be a number or +inf (got {seconds!r})')
+    return math.floor(Fraction(seconds) * NS)
+
+
+def marker_evidence_rejection(*, stamp_ns, judged_ns, window_start_ns, deadline_ns,
+                              max_age_ns, future_tolerance_ns, ids, expected_id, stationary):
+    """
+    Judge one stamped marker observation; return None to accept it, else the rejection reason.
+
+    All times are integer nanoseconds on the node clock (simulation time with use_sim_time).
+    stamp_ns is the image's acquisition stamp, judged_ns the node-clock time at which this
+    callback judges it, and deadline_ns the earlier of the verification and station deadlines.
+    max_age_ns None means no age limit (marker_max_age = +inf).
+    The observation is accepted only if:
+      * window_start_ns <= stamp_ns < deadline_ns (acquired inside the verification window),
+      * judged_ns < deadline_ns (judged before the deadline),
+      * -future_tolerance_ns <= judged_ns - stamp_ns <= max_age_ns,
+      * expected_id is among ids, and the robot is stationary at judgment.
+    """
+    if stamp_ns <= 0:
+        return 'unstamped'
+    if stamp_ns < window_start_ns:
+        return 'captured before verification window'
+    if judged_ns >= deadline_ns:
+        return 'judged at or after verification deadline'
+    if stamp_ns >= deadline_ns:
+        return 'captured at or after verification deadline'
+    age_ns = judged_ns - stamp_ns
+    if max_age_ns is not None and age_ns > max_age_ns:
+        return 'too old'
+    if -age_ns > future_tolerance_ns:
+        return 'captured in the future'
+    if not ids:
+        return 'no marker'
+    if expected_id not in ids:
+        return 'wrong id'
+    if not stationary:
+        return 'robot not stationary'
+    return None
+
+
 class WarehouseAutonomy(Node):
 
     def __init__(self, **node_kwargs):
@@ -142,6 +201,26 @@ class WarehouseAutonomy(Node):
         self.settle_hold = p('settle_hold', 0.5).value
         self.settle_timeout = p('settle_timeout', 10.0).value
         self.marker_max_age = p('marker_max_age', 1.0).value
+        # v1.1.1: how far an image's acquisition stamp may lie ahead of this node's clock. Gazebo
+        # publishes /clock at 10 Hz sim, so the node's clock can trail a fresh image stamp by up to
+        # about one clock period; 0.2 s sim allows two. It accommodates the observed clock
+        # granularity; it is not a guaranteed clock-synchronization bound. It is declared as a
+        # double; rclpy rejects overrides of any other type (string, bool, integer, array) with
+        # InvalidParameterTypeException, so checking finiteness and sign is sufficient. It is
+        # read once at startup.
+        self.marker_future_tolerance = p('marker_future_tolerance', 0.2).value
+        if not (math.isfinite(self.marker_future_tolerance) and self.marker_future_tolerance >= 0):
+            raise ValueError(
+                'marker_future_tolerance must be a finite, nonnegative number of seconds '
+                f'(got {self.marker_future_tolerance!r})')
+        # Exact integer-nanosecond limits for marker_evidence_rejection(), never rounded upward:
+        # marker_max_age = +inf means no age limit; NaN or -inf is refused here at startup.
+        try:
+            self.marker_max_age_ns = seconds_to_limit_ns(self.marker_max_age)
+        except ValueError as exc:
+            raise ValueError(f'marker_max_age: {exc}') from None
+        self.marker_future_tolerance_ns = seconds_to_limit_ns(self.marker_future_tolerance)
+        # Simulation time: the final check runs on the node clock (set_sim_deadline).
         self.final_check_timeout = p('final_check_timeout', 10.0).value
 
         self.use_sim_time = self.get_parameter('use_sim_time').value
@@ -177,6 +256,8 @@ class WarehouseAutonomy(Node):
         self.marker_confirmed = False
         self.confirmed_marker_id = None
         self.verify_window_start_ns = None
+        self.verify_deadline_ns = None
+        self.confirmed_judged_ns = None
         self.station_deadline = None
         self.arrival_sim_ns = None
         self.marker_rejections = {}
@@ -221,6 +302,12 @@ class WarehouseAutonomy(Node):
                 'Run with --ros-args -p use_sim_time:=true in simulation.')
 
         self.get_logger().info('Warehouse autonomy workflow manager started.')
+        self.get_logger().info(
+            'Verification configuration (s, node clock): '
+            f'settle_hold={self.settle_hold:g}, settle_timeout={self.settle_timeout:g}, '
+            f'verify_timeout={self.verify_timeout:g}, marker_max_age={self.marker_max_age:g}, '
+            f'marker_future_tolerance={self.marker_future_tolerance:g}, '
+            f'final_check_timeout={self.final_check_timeout:g}')
         self.get_logger().info('Waiting for Nav2 action server...')
 
         self.timer = self.create_timer(TICK_PERIOD_SEC, self.tick, clock=self.steady)
@@ -279,23 +366,23 @@ class WarehouseAutonomy(Node):
         stamp_ns = msg.header.stamp.sec * NS + msg.header.stamp.nanosec
         now_ns = self.sim_now().nanoseconds
         expected = self.wp['marker_id']
-        if stamp_ns <= 0:
-            reason = 'unstamped'
-        elif stamp_ns < self.verify_window_start_ns:
-            reason = 'captured before verification window'
-        elif now_ns - stamp_ns > self.marker_max_age * NS:
-            reason = 'too old'
-        elif not ids:
-            reason = 'no marker'
-        elif expected not in ids:
-            reason = 'wrong id'
-        elif not self.settled_now():
-            reason = 'robot not stationary'
+        deadline_ns = self.verification_deadline_ns()
+        if deadline_ns is None:
+            reason = 'verification deadline unavailable'
         else:
-            # Latch the confirming observation: later detections must not change what
-            # the success log reports.
+            reason = marker_evidence_rejection(
+                stamp_ns=stamp_ns, judged_ns=now_ns,
+                window_start_ns=self.verify_window_start_ns, deadline_ns=deadline_ns,
+                max_age_ns=self.marker_max_age_ns,
+                future_tolerance_ns=self.marker_future_tolerance_ns,
+                ids=ids, expected_id=expected, stationary=self.settled_now())
+        if reason is None:
+            # Latch the confirming observation and its judgment time: later detections must not
+            # change what the success log reports, and tick_verifying() commits it only if the
+            # station deadline has not expired by then.
             self.confirmed_marker_id = expected
             self.marker_confirmed = True
+            self.confirmed_judged_ns = now_ns
             rec = self.station_records[-1]
             rec['evidence_stamp_ns'], rec['confirmed_ns'] = stamp_ns, now_ns
             self.confirmed_detail = (
@@ -691,6 +778,17 @@ class WarehouseAutonomy(Node):
     def station_deadline_passed(self):
         return self.station_deadline is not None and self.sim_now() >= self.station_deadline
 
+    def verification_deadline_ns(self):
+        """
+        Return the earlier of the verification and station deadlines (ns), or None.
+
+        Both are set whenever the mission is VERIFYING. If either is missing, None is returned and
+        the evidence is rejected (fail closed) instead of being judged against one deadline only.
+        """
+        if self.verify_deadline_ns is None or self.station_deadline is None:
+            return None
+        return min(self.verify_deadline_ns, self.station_deadline.nanoseconds)
+
     def start_settling(self):
         self.arrival_sim_ns = self.sim_now().nanoseconds
         self.station_records.append({'name': self.wp['name'], 'arrival_ns': self.arrival_sim_ns,
@@ -730,6 +828,7 @@ class WarehouseAutonomy(Node):
         # Only images captured after the robot settled count.
         self.marker_confirmed = False
         self.confirmed_marker_id = None
+        self.confirmed_judged_ns = None
         self.confirmed_detail = ''
         self.marker_rejections = {}
         self.verify_window_start_ns = self.sim_now().nanoseconds
@@ -739,10 +838,22 @@ class WarehouseAutonomy(Node):
             self.station_records[-1]['rejections'] = self.marker_rejections
         self.enter(VERIFYING)
         self.set_sim_deadline(self.verify_timeout)
+        self.verify_deadline_ns = self.sim_deadline.nanoseconds
 
     def tick_verifying(self):
         wp = self.wp
         if self.marker_confirmed:
+            # The evidence was judged before both deadlines (marker_detections_cb). This tick may
+            # run after the verification deadline, but success is never committed at or after
+            # the station deadline.
+            if self.station_deadline_passed():
+                judged_s = (self.confirmed_judged_ns - self.verify_window_start_ns) / 1e9
+                self.get_logger().error(
+                    f'Marker evidence judged {judged_s:.2f} s after settling, but the station '
+                    'deadline expired before it was committed')
+                self.task_failed(
+                    f"VISION VERIFICATION FAILED: {wp['name']}: station deadline expired")
+                return
             self.get_logger().info(
                 f"Correct marker detected: expected={wp['marker_id']}, "
                 f'detected={self.confirmed_marker_id} ({self.confirmed_detail})')
@@ -768,11 +879,13 @@ class WarehouseAutonomy(Node):
             self.station_records[-1]['outcome'] = message
         self.failed_tasks += 1
         self.station_deadline = None
+        self.verify_deadline_ns = None
         self.enter(PAUSE)
         self.set_sim_deadline(self.inter_goal_pause)
 
     def on_verified(self):
         self.station_deadline = None
+        self.verify_deadline_ns = None
         if self.station_records:
             self.station_records[-1]['outcome'] = 'verified'
         self.get_logger().info(f"VISION VERIFIED: {self.wp['name']}")
@@ -824,6 +937,11 @@ class WarehouseAutonomy(Node):
         if active or self.goal_active or self.goal_pending:
             unmet.append('Nav2 goals still active: ' + ', '.join(sorted(active)) if active
                          else 'navigation goal outcome unresolved')
+        # v1.1.1: the last status seen from an action server only describes it while the same
+        # single publisher still exists. A missing, replaced or duplicated status publisher means
+        # the idle report above cannot be attributed to the server the mission used. Identity does
+        # not prove the status is fresh, and none of this is a hardware safety check.
+        unmet.extend(self.publisher_problems(self.status_publishers()))
         return unmet
 
     def tick_final_check(self):

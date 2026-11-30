@@ -17,6 +17,7 @@ import itertools
 import os
 import threading
 import time
+import uuid
 
 import rclpy
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
@@ -33,6 +34,7 @@ from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import Int32
+from unique_identifier_msgs.msg import UUID
 from vision_msgs.msg import Detection2D, Detection2DArray
 
 from warehouse_bringup.warehouse_autonomy_node import WAYPOINTS, WarehouseAutonomy
@@ -179,6 +181,8 @@ class MockNav2(Node):
             for name in ('compute_path_to_pose', 'spin', 'backup', 'wait',
                          'drive_on_heading', 'assisted_teleop')
         }
+        self.status_pubs_lock = threading.Lock()   # held while building and publishing status
+        self._status_goals = {}   # action -> {'current': goal id or None, 'done': [goal ids]}
         self.create_timer(0.05, self._publish_streams, callback_group=self.cb)
         self.create_service(GetState, '/bt_navigator/get_state', self._get_state,
                             callback_group=self.cb)
@@ -221,6 +225,18 @@ class MockNav2(Node):
         else:
             self.extra_active.discard(action_name)
         self.events.append((time.monotonic(), f'{action_name}_active={active}'))
+
+    def swap_status_publisher(self, action_name, replace):
+        """Destroy the status publisher of action_name; with replace, create a new one first."""
+        with self.status_pubs_lock:
+            old = self.other_status_pubs.pop(action_name)
+            if replace:
+                self.other_status_pubs[action_name] = self.create_publisher(
+                    GoalStatusArray, f'/{action_name}/_action/status',
+                    qos_profile_action_status_default)
+            self.destroy_publisher(old)
+        self.events.append((time.monotonic(), f'{action_name}_status_publisher_'
+                            f'{"replaced" if replace else "removed"}'))
 
     def set_moving(self, moving):
         self.moving = moving
@@ -283,17 +299,35 @@ class MockNav2(Node):
             odom.header.stamp.sec, odom.header.stamp.nanosec = divmod(stamp_ns, 1_000_000_000)
             odom.twist.twist.linear.x = 0.2 if self.moving else 0.0
             self.odom_pub.publish(odom)
-        status = GoalStatusArray()
-        if self.report_controller and (self.follow_path_active or self.executing_path):
-            status.status_list.append(
-                GoalStatus(goal_info=GoalInfo(), status=GoalStatus.STATUS_EXECUTING))
-        self.fp_status_pub.publish(status)
-        for name, pub in self.other_status_pubs.items():
-            extra = GoalStatusArray()
-            if name in self.extra_active:
-                extra.status_list.append(
-                    GoalStatus(goal_info=GoalInfo(), status=GoalStatus.STATUS_EXECUTING))
-            pub.publish(extra)
+        with self.status_pubs_lock:
+            self.fp_status_pub.publish(self._status_array(
+                'follow_path',
+                self.report_controller and (self.follow_path_active or self.executing_path)))
+            for name, pub in self.other_status_pubs.items():
+                pub.publish(self._status_array(name, name in self.extra_active))
+
+    def _status_array(self, name, active):
+        """
+        Build a status array as an action server does: one goal id per activity episode.
+
+        While active, the current goal is EXECUTING; when the episode ends, the goal stays listed
+        as SUCCEEDED (the last few are kept, as a real server keeps terminal goals until expiry).
+        """
+        goals = self._status_goals.setdefault(name, {'current': None, 'done': []})
+        if active and goals['current'] is None:
+            goals['current'] = uuid.uuid4().bytes
+        elif not active and goals['current'] is not None:
+            goals['done'] = (goals['done'] + [goals['current']])[-5:]
+            goals['current'] = None
+        msg = GoalStatusArray()
+        for goal_id in goals['done']:
+            msg.status_list.append(GoalStatus(goal_info=GoalInfo(goal_id=UUID(uuid=list(goal_id))),
+                                              status=GoalStatus.STATUS_SUCCEEDED))
+        if goals['current'] is not None:
+            msg.status_list.append(GoalStatus(
+                goal_info=GoalInfo(goal_id=UUID(uuid=list(goals['current']))),
+                status=GoalStatus.STATUS_EXECUTING))
+        return msg
 
     def _get_state(self, request, response):
         self.get_state_calls += 1
