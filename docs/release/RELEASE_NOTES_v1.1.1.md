@@ -31,8 +31,9 @@ check did not.
   goal's id as terminal would still clear it.
 - **Evidence that terminal statuses arrive:** in the six Phase 6–7 recordings with Nav2 status topics, all 4,902
   goals reached a terminal status, and each terminal status was repeated in a median of 350–460 later arrays; the
-  only goals listed once are in each recording's final array. A missed array therefore does not hide a terminal
-  status. A goal whose server dies before reporting a terminal status stays active, so the gate or final check
+  only goals listed once are in each recording's final array. Most terminal statuses were repeated. In the H2
+  recording, omitting the final NavigateToPose status array left one goal unresolved, and the tracker correctly
+  withheld completion. A goal whose server dies before reporting a terminal status stays active, so the gate or final check
   fails closed.
 - **Limits:** publisher identity shows only that the reporting server was not lost, replaced or duplicated. It
   does not prove that the last status is fresh.
