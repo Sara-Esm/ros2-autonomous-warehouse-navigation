@@ -1,6 +1,10 @@
 # Autonomous Warehouse Inspection Robot (ROS 2 Humble)
 
-*ROS 2 Humble · Nav2 · Gazebo Classic 11 · OpenCV ArUco · simulation*
+![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-22314E?logo=ros&logoColor=white)
+![Nav2](https://img.shields.io/badge/Nav2-navigation-2B6CB0)
+![Gazebo Classic 11](https://img.shields.io/badge/Gazebo-Classic_11-F58113)
+![OpenCV ArUco](https://img.shields.io/badge/OpenCV-ArUco-5C3EE8?logo=opencv&logoColor=white)
+![Simulation](https://img.shields.io/badge/platform-simulation-6C757D)
 
 An original robotics engineering project. A simulated TurtleBot3 drives a five-step inspection mission through
 a warehouse, and a custom mission supervisor verifies every station. Nav2's "goal succeeded" alone does not
@@ -15,14 +19,13 @@ camera image.
   frame, the warehouse map and simulation, and the test and CI tooling
   ([details](#engineering-contributions)).
 - **Built on:** ROS 2 Humble, Nav2, Cartographer and Gazebo Classic ([credits](#credits-and-license)).
-- **Verified in CI:** the test suite and a full Gazebo mission run on every pull request to `main`.
 
-**Verified result:** [GitHub Actions run 47562785155](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/actions/runs/47562785155)
-(PR #18 at `2bb3019`, tracked files identical to `main` at `a2402ae`).
-
-| Test suite | Full Gazebo mission |
-|---|---|
-| **207 tests: 202 passed, 5 skipped, 0 failures, 0 errors** | **5/5 mission steps succeeded**, 0 navigation failures, 0 retries, final stationary and Nav2-idle check passed, exit code 0 |
+> **Verified in CI:** [GitHub Actions run 47562785155](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/actions/runs/47562785155),
+> PR #18 at `2bb3019` (tracked files identical to `main` at `a2402ae`). CI runs on every pull request to `main`.
+>
+> - **Tests:** 207 total, 202 passed, 5 skipped, 0 failures, 0 errors
+> - **Full Gazebo mission:** 5/5 mission steps succeeded, 0 navigation failures, 0 retries, final stationary and
+>   Nav2-idle check passed, exit code 0
 
 > **Scope.** This runs in simulation only. It has not been validated on hardware and is not safety-certified.
 > Station names describe the task each station represents. At every station the robot identifies a marker ID.
@@ -34,48 +37,25 @@ camera image.
 
 ## System architecture
 
-```mermaid
-flowchart LR
-  GZ["Gazebo Classic<br/>TurtleBot3 · LiDAR · camera"]
-  CARTO["Cartographer<br/>(offline mapping)"]
-  LOC["Map server + AMCL<br/>localization"]
-  NAV["Nav2<br/>planning · control · recovery"]
-  DET["ArUco station<br/>detector"]
-  MM["Warehouse mission<br/>supervisor"]
-  RVIZ["RViz<br/>(visualization)"]
+<p align="center">
+  <img src="docs/figures/architecture_overview.svg" width="760" alt="Block diagram. Gazebo Classic with the TurtleBot3 sends scan and odometry to map server plus AMCL, which receives the saved map from Cartographer (offline mapping) and passes the map and pose to Nav2. Gazebo sends scans to Nav2 and Nav2 returns velocity commands. Gazebo camera images go to the ArUco station detector, which sends stamped detections to the warehouse mission supervisor. The supervisor sends NavigateToPose commands to Nav2 and monitors Nav2's lifecycle and action status and the robot's odometry. RViz displays the localization output. The detector and the supervisor are highlighted as developed for this project.">
+</p>
 
-  CARTO -- "saved map" --> LOC
-  GZ -- "scan · odometry" --> LOC
-  LOC -- "map · pose (TF)" --> NAV
-  GZ -- "scan" --> NAV
-  NAV -- "velocity commands" --> GZ
-  GZ -- "camera images" --> DET
-  DET -- "stamped detections" --> MM
-  MM == "NavigateToPose" ==> NAV
-  NAV -. "lifecycle · action status" .-> MM
-  GZ -. "odometry" .-> MM
-  LOC & NAV -.-> RVIZ
+The **ArUco station detector** and the **warehouse mission supervisor** (orange) are the custom-developed nodes.
+The other blocks are existing frameworks. Cartographer was used offline to build the map; at run time AMCL
+localizes against that saved map.
 
-  classDef ours stroke-width:3px;
-  class DET,MM ours;
-```
-
-The two thick-bordered nodes, the ArUco station detector and the warehouse mission supervisor, were developed
-for this project. Cartographer was used offline to build the map; at run time AMCL localizes against that saved
-map.
-
-- **Command channel.** The thick arrow, the `NavigateToPose` action, is the supervisor's only command channel.
-  The supervisor never publishes velocity commands.
-- **Supervisor inputs.** Its dotted inputs are read-only: the lifecycle state of `bt_navigator`, the status
+- **Command channel.** The `NavigateToPose` action is the supervisor's only command channel. It never publishes
+  velocity commands.
+- **Supervision.** The supervisor reads, without commanding, the lifecycle state of `bt_navigator`, the status
   topics of eight Nav2 action servers, and odometry.
 - **Velocity commands.** Inside Nav2, the controller's output passes through `velocity_smoother`, and
   `behavior_server` publishes recovery motions on `/cmd_vel` directly.
-- **Simulation time.** Nav2, AMCL, `robot_state_publisher`, the detector, the supervisor and RViz run with
-  `use_sim_time` on Gazebo's `/clock`.
-- **No camera TF.** The camera has no TF frame; verification uses marker IDs only.
+- **Time and frames.** Nav2, AMCL, `robot_state_publisher`, the detector, the supervisor and RViz run with
+  `use_sim_time` on Gazebo's `/clock`. The camera has no TF frame; verification uses marker IDs only.
 
-The node-level graph, with topics, actions and TF, and the parameter reference are in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) contains the detailed node, topic, action and TF explanation.
+The figure is regenerated by [`docs/figures/architecture_overview.py`](docs/figures/architecture_overview.py).
 
 | Package | Contents | Origin |
 |---|---|---|
