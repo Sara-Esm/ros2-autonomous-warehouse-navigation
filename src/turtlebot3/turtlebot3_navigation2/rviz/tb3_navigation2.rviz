@@ -23,10 +23,6 @@ Panels:
     Splitter Ratio: 0.3333333432674408
   - Class: nav2_rviz_plugins/Navigation 2
     Name: Navigation 2
-  - Class: nav2_rviz_plugins/Selector
-    Name: Selector
-  - Class: nav2_rviz_plugins/Docking
-    Name: Docking
 Visualization Manager:
   Class: ""
   Displays:
@@ -464,7 +460,7 @@ Visualization Manager:
     - Class: rviz_common/Group
       Displays:
         - Class: rviz_default_plugins/Image
-          Enabled: true
+          Enabled: false
           Max Value: 1
           Median window: 5
           Min Value: 0
@@ -489,7 +485,7 @@ Visualization Manager:
           Color: 255; 255; 255
           Color Transformer: RGB8
           Decay Time: 0
-          Enabled: true
+          Enabled: false
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Max Intensity: 4096
@@ -580,8 +576,6 @@ Visualization Manager:
 Window Geometry:
   Displays:
     collapsed: false
-  Docking:
-    collapsed: false
   Height: 893
   Hide Left Dock: false
   Hide Right Dock: false
@@ -591,8 +585,6 @@ Window Geometry:
   RealsenseCamera:
     collapsed: false
   Selection:
-    collapsed: false
-  Selector:
     collapsed: false
   Tool Properties:
     collapsed: false
