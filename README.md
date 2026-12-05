@@ -6,7 +6,7 @@
 ![OpenCV ArUco](https://img.shields.io/badge/OpenCV-ArUco-5C3EE8?logo=opencv&logoColor=white)
 ![Simulation](https://img.shields.io/badge/platform-simulation-6C757D)
 
-An original robotics engineering project. A simulated TurtleBot3 drives a five-step inspection mission through
+A simulated TurtleBot3 drives a five-step inspection mission through
 a warehouse, and a custom mission supervisor verifies every station. Nav2's "goal succeeded" alone does not
 count: the robot must be settled, and the station's ArUco marker must appear in a fresh, correctly timestamped
 camera image.
