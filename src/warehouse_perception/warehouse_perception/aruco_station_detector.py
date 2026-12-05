@@ -18,7 +18,7 @@ aruco API shipped by Ubuntu 22.04's python3-opencv (4.5.4).
 import cv2
 import rclpy
 
-from cv_bridge import CvBridge
+from cv_bridge import CvBridge, CvBridgeError
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import Image
@@ -110,7 +110,16 @@ class ArucoStationDetector(Node):
 
     def image_callback(self, msg):
 
-        frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        try:
+            frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        except CvBridgeError as e:
+            # Publish nothing: an empty detection message would claim this frame
+            # was examined and showed no marker.
+            self.get_logger().warning(
+                f'Skipping image with encoding {msg.encoding!r}: {e}',
+                throttle_duration_sec=5.0
+            )
+            return
 
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
