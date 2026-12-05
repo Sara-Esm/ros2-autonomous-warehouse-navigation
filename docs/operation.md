@@ -122,5 +122,5 @@ Across four runs the system was down 10.5–11.2 s after the signal. This timeli
 | Blocking mission sequencing | Original node slept and nested `spin_once` inside callbacks | Single timer-driven state machine; callbacks never block |
 | Action-server behavior | Outer goal failure while follow_path/spin continued; goal response never arrived during a lifecycle restart | Readiness gate over all Nav2 action statuses and lifecycle state; numbered goals; cancel late or abandoned goals |
 | Navigation aborts | Robot routed into a gap ~0.1 m from obstacles near box stacks; "No valid trajectories" then abort | Correct footprint radius, wider inflation, looser goal tolerance; verified offline that all stations remain reachable |
-| CPU limits | 75–724 "controller missed its desired rate" warnings per trial, depending on host load | Removed the duplicate voxel layer and DWB debug publishing; remaining warnings documented |
+| CPU limits | Early trials logged frequent "controller missed its desired rate" warnings, varying with host load | Removed the duplicate voxel layer and DWB debug publishing; remaining warnings documented |
 | Asset consistency | Marker generator produced DICT_4X4 while the world and detector use DICT_5X5 | Generator reproduces the committed textures exactly, plus a regression test |
