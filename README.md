@@ -2,19 +2,23 @@
 
 *ROS 2 Humble · Nav2 · Gazebo Classic 11 · OpenCV ArUco · simulation*
 
-A simulated TurtleBot3 runs a five-step inspection mission through a warehouse. It drives to four stations and
-returns to the first one. At each station it verifies arrival by detecting the station's ArUco marker in a
-camera image captured after the robot has stopped. Navigation uses the standard Nav2 stack. This project built
-the layer above it: a mission supervisor that does not treat Nav2's "goal succeeded" as proof of arrival. The
-supervisor checks that the robot is physically settled and that the expected marker appears in a fresh,
-correctly timestamped image. Before it reports success, it also confirms that the robot is stationary and Nav2
-is idle.
+An original robotics engineering project. A simulated TurtleBot3 drives a five-step inspection mission through
+a warehouse, and a custom mission supervisor verifies every station. Nav2's "goal succeeded" alone does not
+count: the robot must be settled, and the station's ArUco marker must appear in a fresh, correctly timestamped
+camera image.
 
-**Original work:** the mission supervisor and its Nav2 action and lifecycle supervision, the timestamped ArUco
-detector, station goals surveyed in the map frame, the warehouse map and simulation setup, and the test and CI
-tooling ([details](#engineering-contributions)).
+**At a glance**
 
-**Verified result** (PR #18 at `2bb3019`, tracked files identical to `main` at `a2402ae`; [GitHub Actions run 47562785155](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/actions/runs/47562785155)):
+- **Mission:** visit four stations and return to the first. Each station is confirmed by its marker ID in an
+  image captured after the robot stopped.
+- **Built here:** the mission supervisor, the timestamped ArUco detector, the station goals surveyed in the map
+  frame, the warehouse map and simulation, and the test and CI tooling
+  ([details](#engineering-contributions)).
+- **Built on:** ROS 2 Humble, Nav2, Cartographer and Gazebo Classic ([credits](#credits-and-license)).
+- **Verified in CI:** the test suite and a full Gazebo mission run on every pull request to `main`.
+
+**Verified result:** [GitHub Actions run 47562785155](https://github.com/Sara-Esm/ros2-autonomous-warehouse-navigation/actions/runs/47562785155)
+(PR #18 at `2bb3019`, tracked files identical to `main` at `a2402ae`).
 
 | Test suite | Full Gazebo mission |
 |---|---|
@@ -31,64 +35,46 @@ tooling ([details](#engineering-contributions)).
 ## System architecture
 
 ```mermaid
-flowchart TB
-  subgraph SIM["Gazebo Classic 11"]
-    GZ["gzserver + gazebo_ros plugins<br/>TurtleBot3 Burger · 100° camera"]
-  end
-  CLK(["/clock (simulation time)"])
-  RSP["robot_state_publisher"]
-  TF[("TF<br/>map → odom → base_footprint<br/>→ base_link → base_scan")]
+flowchart LR
+  GZ["Gazebo Classic<br/>TurtleBot3 · LiDAR · camera"]
+  CARTO["Cartographer<br/>(offline mapping)"]
+  LOC["Map server + AMCL<br/>localization"]
+  NAV["Nav2<br/>planning · control · recovery"]
+  DET["ArUco station<br/>detector"]
+  MM["Warehouse mission<br/>supervisor"]
+  RVIZ["RViz<br/>(visualization)"]
 
-  subgraph LOC["Localization"]
-    MAPS["map_server<br/>warehouse_map_v2"]
-    AMCL["amcl"]
-  end
-
-  subgraph NAV2["Nav2 (lifecycle-managed)"]
-    BT["bt_navigator"]
-    PLAN["planner_server<br/>NavFn · global costmap"]
-    CTRL["controller_server<br/>DWB · local costmap"]
-    BEH["behavior_server<br/>spin · back up · wait"]
-    VS["velocity_smoother"]
-  end
-
-  DET["aruco_station_detector"]
-  MM["warehouse_autonomy<br/>mission supervisor"]
-
-  GZ --> CLK
-  CLK -.-> LOC & NAV2 & RSP & DET & MM
-  GZ -- "odom → base_footprint" --> TF
-  RSP -- "base_footprint → base_link → base_scan" --> TF
-  AMCL -- "map → odom" --> TF
-  TF -. "lookups" .-> AMCL & NAV2
-
-  GZ -- "/scan" --> AMCL & PLAN & CTRL
-  MAPS -- "/map" --> AMCL & PLAN
-
-  BT -- "ComputePathToPose" --> PLAN
-  BT -- "FollowPath" --> CTRL
-  BT -- "Spin · BackUp · Wait" --> BEH
-  CTRL -- "/cmd_vel_nav" --> VS
-  VS -- "/cmd_vel" --> GZ
-  BEH -- "/cmd_vel" --> GZ
-
-  GZ -- "/camera/image_raw" --> DET
-  DET -- "/warehouse/marker_detections<br/>stamped with image header" --> MM
-
-  MM == "NavigateToPose<br/>goal · cancel · result" ==> BT
-  BT -. "get_state (lifecycle)" .-> MM
-  NAV2 -. "action status topics" .-> MM
-  GZ -. "/odom" .-> MM
+  CARTO -- "saved map" --> LOC
+  GZ -- "scan · odometry" --> LOC
+  LOC -- "map · pose (TF)" --> NAV
+  GZ -- "scan" --> NAV
+  NAV -- "velocity commands" --> GZ
+  GZ -- "camera images" --> DET
+  DET -- "stamped detections" --> MM
+  MM == "NavigateToPose" ==> NAV
+  NAV -. "lifecycle · action status" .-> MM
+  GZ -. "odometry" .-> MM
+  LOC & NAV -.-> RVIZ
 
   classDef ours stroke-width:3px;
   class DET,MM ours;
 ```
 
-Thick-bordered nodes were developed for this project. The thick arrow is the supervisor's only command channel, the `NavigateToPose` action. Its dotted inputs are
-read-only: the lifecycle state of `bt_navigator`, the status topics of eight Nav2 action servers, and odometry.
-The supervisor never publishes velocity commands. The controller's output passes through `velocity_smoother`.
-`behavior_server` publishes recovery motions on `/cmd_vel` directly. The nodes connected to `/clock` run with
-`use_sim_time`, and so does RViz. The camera has no TF frame; verification uses marker IDs only. The complete node, topic, action, TF and parameter reference is in
+The two thick-bordered nodes, the ArUco station detector and the warehouse mission supervisor, were developed
+for this project. Cartographer was used offline to build the map; at run time AMCL localizes against that saved
+map.
+
+- **Command channel.** The thick arrow, the `NavigateToPose` action, is the supervisor's only command channel.
+  The supervisor never publishes velocity commands.
+- **Supervisor inputs.** Its dotted inputs are read-only: the lifecycle state of `bt_navigator`, the status
+  topics of eight Nav2 action servers, and odometry.
+- **Velocity commands.** Inside Nav2, the controller's output passes through `velocity_smoother`, and
+  `behavior_server` publishes recovery motions on `/cmd_vel` directly.
+- **Simulation time.** Nav2, AMCL, `robot_state_publisher`, the detector, the supervisor and RViz run with
+  `use_sim_time` on Gazebo's `/clock`.
+- **No camera TF.** The camera has no TF frame; verification uses marker IDs only.
+
+The node-level graph, with topics, actions and TF, and the parameter reference are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Package | Contents | Origin |
@@ -163,21 +149,21 @@ Unattempted tasks: 0
 
 ## Warehouse map
 
-![Top-down occupancy map of the warehouse in ROS map colours: free space white, occupied cells black, unknown cells grey. The four station goals appear as orange arrows labelled in mission order with their marker IDs, the start pose as a blue star at the origin, and the Gazebo floor markings as thin light lines.](docs/figures/map_v2_overview.png)
+<p align="center">
+  <img src="docs/figures/map_v2_overview.png" width="440" alt="Top-down occupancy map of the warehouse in ROS map colours: free space white, occupied cells black, unknown cells grey. The four station goals appear as orange arrows labelled in mission order with their marker IDs, the start pose as a blue star at the origin, and the Gazebo floor markings as thin light lines.">
+</p>
 
-*The occupancy map used for navigation (`warehouse_map_v2`, 0.05 m cells), with known-free cells white,
-occupied cells black and unknown cells grey. Orange markers are the station goals in the map frame; each arrow
-shows the commanded heading, and each label gives the mission order and marker ID. The blue star is the start
-pose. Thin light lines are the painted floor markings of the Gazebo floor model, drawn for orientation only.*
+*The occupancy map used for navigation (`warehouse_map_v2`, 0.05 m cells): free white, occupied black, unknown
+grey. Orange arrows show the station goals in the map frame, with each arrow pointing along the commanded
+heading. Labels give the mission order and marker ID. The blue star marks the start pose, and the thin light
+lines are the Gazebo floor markings, drawn for orientation only.*
 
-The station goals are map-frame values. The start pose and the floor markings come from the Gazebo world and are
-drawn without a transform, so the overlay is approximate. An evaluation-only rigid fit places the two frames
-within about 0.71° and 4 cm of each other
-([frame-alignment report](docs/validation/phase2b_slam_remap/REPORT.md)). All station goals lie on known-free
-cells, and the global planner does not plan through unknown cells. Navigation does not use the floor markings.
-The script
-[`docs/figures/map_v2_overview.py`](docs/figures/map_v2_overview.py) regenerates the figure from repository
-files.
+The start pose and the floor markings are Gazebo world coordinates drawn without a transform, so the overlay is
+approximate: an evaluation-only rigid fit puts the map and world frames within about 0.71° and 4 cm of each
+other ([frame-alignment report](docs/validation/phase2b_slam_remap/REPORT.md)). All station goals lie on
+known-free cells, and the global planner does not plan through unknown cells. Navigation does not use the floor
+markings. The script [`docs/figures/map_v2_overview.py`](docs/figures/map_v2_overview.py) regenerates the
+figure from repository files.
 
 ---
 
@@ -244,10 +230,10 @@ and OpenCV ArUco; see [Credits and license](#credits-and-license).
 
 - **Problem.** The original mission counted a station as verified when Nav2 reported success and any marker
   ID then arrived.
-- **Diagnosis.** This configuration uses Nav2's `SimpleGoalChecker` (stateful; xy tolerance 0.12 m, yaw tolerance 0.07 rad). It
-  checks position and heading only; meeting both does not show that the robot has stopped, and recordings
-  showed success reported while the robot was still moving. A later review of the completion logic found three
-  defects:
+- **Diagnosis.** This configuration uses Nav2's `SimpleGoalChecker` (stateful; xy tolerance 0.12 m, yaw
+  tolerance 0.07 rad). It checks position and heading only; meeting both does not show that the robot has
+  stopped, and recordings showed success reported while the robot was still moving. A later review of the
+  completion logic found three defects:
   - the final check ignored a lost, replaced or duplicated Nav2 status publisher;
   - future-stamped images were accepted;
   - evidence judged at or after a deadline could still be committed.
