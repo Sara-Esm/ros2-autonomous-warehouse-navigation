@@ -19,7 +19,8 @@ time), it needs the expected marker ID from a camera image **captured after sett
 (Phase 6). A failed marker check fails that task and the
 mission continues. An aborted navigation is retried once, after the supervisor sees the
 controller finish. A cancellation, or a failed retry, halts the mission. The markers are
-0.28 m DICT_5X5_50 tags standing about 0.3 m in front of the warehouse walls, 0.67–0.97 m in front of the goal poses.
+0.28 m DICT_5X5_50 tags on 0.35 m boards, simulated as visual-only models about 0.35 m in front of the
+warehouse walls' inner faces.
 
 The station goals are approach poses about 0.67–0.97 m in front of the markers, not the marker positions.
 They were measured in Gazebo's *world* frame, but Nav2 executes them in the SLAM *map* frame. The SLAM map's
