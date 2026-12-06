@@ -11,8 +11,6 @@ a warehouse, and a custom mission supervisor verifies every station. Nav2's "goa
 count: the robot must be settled, and the station's ArUco marker must appear in a fresh, correctly timestamped
 camera image.
 
-**At a glance**
-
 - **Mission:** visit four stations and return to the first. Each station is confirmed by its marker ID in an
   image captured after the robot stopped.
 - **Built here:** the mission supervisor, the timestamped ArUco detector, the station goals surveyed in the map
