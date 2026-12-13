@@ -13,7 +13,7 @@ camera image.
 
 **At a glance**
 
-- **Mission:** visit four stations and return to the first. Each station is confirmed by its marker ID in an
+- **Mission:** visit four stations and return to the Home Dock station. Each station is confirmed by its marker ID in an
   image captured after the robot stopped.
 - **Built here:** the mission supervisor, the timestamped ArUco detector, the station goals surveyed in the map
   frame, the warehouse map and simulation, and the test and CI tooling
