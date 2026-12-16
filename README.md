@@ -6,7 +6,7 @@
 ![OpenCV ArUco](https://img.shields.io/badge/OpenCV-ArUco-0F766E?logo=opencv&logoColor=white)
 ![Simulation](https://img.shields.io/badge/platform-simulation-6C757D)
 
-A simulated TurtleBot3 navigates a five-step warehouse inspection mission. A custom mission supervisor verifies each station using fresh, timestamped ArUco detections after the robot has settled, rather than relying on Nav2 goal success alone.
+A simulated TurtleBot3 navigates a five-step warehouse inspection mission: it visits four stations, then returns to its home station. A custom mission supervisor verifies each station using fresh, timestamped ArUco detections after the robot has settled, rather than relying on Nav2 goal success alone.
 
 | **5/5 mission steps succeeded** | **207 automated tests** |
 |:---:|:---:|
